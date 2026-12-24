@@ -1,4 +1,4 @@
-const CACHE_NAME = 'li16-town-deck-v7';
+const CACHE_NAME = 'li16-town-deck-v9';
 const ASSETS = [
   './',
   './index.html',
