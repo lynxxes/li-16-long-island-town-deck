@@ -1,0 +1,19 @@
+{
+  "name": "LI-16: Long Island Town Deck",
+  "short_name": "LI-16 Deck",
+  "description": "Tactile 16-bit GBA JRPG handheld music synthesizer for towns across Long Island, NY.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#131316",
+  "theme_color": "#e9e2d2",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "li-16-long-island-town-deck",
+  "version": "1.0.0",
+  "description": "LI-16: Long Island Town Deck — Tactile procedural 16-bit GBA JRPG handheld music synthesizer PWA",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
