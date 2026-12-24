@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>LI-16: Long Island Town Deck</title>
-  <meta name="description" content="Tactile 16-bit GBA JRPG handheld music synthesizer procedurally generating Long Island town, beach, farm, and landmark themes." />
+  <meta name="description" content="100% button-driven 16-bit GBA JRPG pocket music synthesizer for 298 locations across Long Island, NY." />
   <meta name="theme-color" content="#e9e2d2" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -17,9 +17,8 @@
 </head>
 <body>
   <main class="studio-stage" id="studio-stage">
-    <!-- Strict 9:16 Vertical Handheld Frame -->
-    <section class="handheld-shell" id="handheld-shell" aria-label="LI-16 Long Island Town Deck Synthesizer">
-      <!-- Matte Noise Texture Overlay -->
+    <!-- Strict 9:16 Vertical Handheld Hardware Shell -->
+    <section class="handheld-shell" id="handheld-shell" aria-label="LI-16 Long Island Town Deck Pocket Synthesizer">
       <div class="chassis-grain" aria-hidden="true"></div>
       <div class="atomic-internals" aria-hidden="true"></div>
 
@@ -29,7 +28,7 @@
       <span class="screw screw-bl" aria-hidden="true"></span>
       <span class="screw screw-br" aria-hidden="true"></span>
 
-      <!-- Right 15% Safe-Zone Hardware Spine (Decorative Only — Never Obscured by TikTok Right Overlay) -->
+      <!-- Right 15% Safe-Zone Hardware Spine (Decorative Only — Clear of TikTok Right UI) -->
       <aside class="right-spine" aria-hidden="true">
         <div class="spine-badge">LI-16</div>
         <div class="spine-grip">
@@ -37,13 +36,13 @@
           <span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span>
         </div>
-        <div class="spine-micro">16-BIT PCM</div>
+        <div class="spine-micro">16-BIT OS</div>
         <div class="spine-vent">
           <i></i><i></i><i></i><i></i>
         </div>
       </aside>
 
-      <!-- Safe Interactive Deck Area (Left 85%, Top 80% — 100% Clear of TikTok Bottom 20% & Right 15% Overlays) -->
+      <!-- Safe Interactive Deck Area (Left 85%, Top 79.5% — 100% Clear of TikTok Overlays) -->
       <div class="safe-deck">
         <!-- Top Hardware Header Strip -->
         <header class="deck-header">
@@ -55,163 +54,259 @@
             <h1 class="model-stencil">LI-16 <span class="model-sub">TOWN DECK</span></h1>
           </div>
 
-          <button
-            type="button"
-            class="rec-toggle-btn"
-            id="btn-rec-view"
-            aria-pressed="false"
-            title="Toggle Clean Recording Mode (hides utility controls)"
-          >
+          <div class="rec-badge" id="rec-badge" aria-live="polite">
             <span class="rec-dot" aria-hidden="true"></span>
-            <span class="rec-label">REC VIEW</span>
-          </button>
+            <span id="rec-badge-text">OS v2.0</span>
+          </div>
         </header>
 
-        <!-- Recessed Beveled 16-Bit LCD Screen -->
+        <!-- ================================================================ -->
+        <!-- RECESSED NON-TOUCH 16-BIT LCD OPERATING SYSTEM DISPLAY           -->
+        <!-- Strictly pointer-events: none; user-select: none                 -->
+        <!-- ================================================================ -->
         <div class="screen-bezel">
           <div class="bezel-caption">
-            <span>LONG ISLAND ATLAS ENGINE</span>
+            <span>LONG ISLAND ATLAS OS</span>
             <span id="bezel-section-readout">READY • 16 BARS</span>
           </div>
 
-          <div class="lcd-screen" id="lcd-screen">
+          <div class="lcd-screen" id="lcd-screen" aria-live="polite">
             <div class="lcd-scanlines" aria-hidden="true"></div>
 
-            <!-- 1. LCD Top Status Bar with Category Pixel Icon -->
-            <div class="lcd-status-bar">
-              <div class="status-left">
-                <span class="cat-pixel-icon" id="cat-pixel-icon" aria-label="Station Category"></span>
-                <span class="status-pill county-pill" id="status-county">SUFFOLK</span>
-                <span class="status-pill biome-pill" id="status-biome">SOUTH BAY</span>
+            <!-- VIEW 1: NOW_PLAYING (Default Screen) -->
+            <div class="lcd-view lcd-now-playing" id="view-now-playing">
+              <!-- Top Status Bar -->
+              <div class="lcd-status-bar">
+                <div class="status-left">
+                  <span class="cat-pixel-icon" id="cat-pixel-icon" aria-label="Station Category"></span>
+                  <span class="status-pill county-pill" id="status-county">SUFFOLK</span>
+                  <span class="status-pill biome-pill" id="status-biome">SOUTH BAY</span>
+                </div>
+                <div class="status-right">
+                  <span class="status-meta" id="status-bpm">88 BPM</span>
+                  <span class="status-meta" id="status-key">F MAJ</span>
+                  <span class="status-meta seed-tag" id="status-seed">#04A</span>
+                </div>
               </div>
-              <div class="status-right">
-                <span class="status-meta" id="status-bpm">88 BPM</span>
-                <span class="status-meta" id="status-key">F MAJ</span>
-                <span class="status-meta seed-tag" id="status-seed">#04A</span>
+
+              <!-- Strict 1-Bit Animated Landmark Sprite Viewport (96×48 Native) -->
+              <div class="sprite-viewport pixel-grid-on" id="sprite-viewport">
+                <canvas id="sprite-canvas" width="96" height="48" aria-label="1-bit animated Long Island landmark sprite"></canvas>
+                <div class="sprite-pixel-grid" aria-hidden="true"></div>
+                <div class="biome-overlay-tag" id="status-township">Babylon • TOWN</div>
+              </div>
+
+              <!-- Live 16-Bit Segmented LED Spectrum Visualizer -->
+              <div class="viz-strip">
+                <canvas id="viz-canvas" width="160" height="24" aria-label="Live 16-bit audio spectrum visualizer"></canvas>
+              </div>
+
+              <!-- Classic Bordered 16-Bit JRPG Dialogue Box -->
+              <div class="rpg-dialogue" id="rpg-dialogue">
+                <div class="rpg-title-row">
+                  <h2 class="rpg-town-name" id="rpg-town-name">Babylon Village</h2>
+                  <span class="rpg-index-tag" id="rpg-index-tag">001/298</span>
+                </div>
+                <p class="rpg-flavor" id="rpg-flavor"></p>
+                <span class="rpg-cursor" id="rpg-cursor" aria-hidden="true">▼</span>
+              </div>
+
+              <!-- On-Screen Live Foley Volume HUD (Shown briefly on UP/DOWN press) -->
+              <div class="lcd-foley-hud" id="lcd-foley-hud" hidden>
+                <div class="foley-hud-top">
+                  <span id="foley-hud-label">FOLEY: BAY BREEZE</span>
+                  <span id="foley-hud-pct">55%</span>
+                </div>
+                <div class="foley-hud-bar" id="foley-hud-bar"></div>
+              </div>
+
+              <!-- Subtle 1-Line Hardware Legend inside LCD -->
+              <div class="lcd-footer-hint" id="now-playing-hint">
+                <span>◀ ▶ TUNE</span>
+                <span>▲ ▼ FOLEY</span>
+                <span>MENU: OS</span>
               </div>
             </div>
 
-            <!-- 2. Strict 1-Bit Animated Landmark Sprite Viewport (96×48 Native) -->
-            <div
-              class="sprite-viewport pixel-grid-on"
-              id="sprite-viewport"
-              role="button"
-              tabindex="0"
-              aria-pressed="true"
-              title="Tap to toggle 1-Bit Pixel Grid / LCD Scanline overlay"
-            >
-              <canvas id="sprite-canvas" width="96" height="48" aria-label="1-bit animated Long Island landmark sprite"></canvas>
-              <div class="sprite-pixel-grid" aria-hidden="true"></div>
-              <div class="biome-overlay-tag" id="status-township">Babylon</div>
-            </div>
-
-            <!-- 3. Live 16-Bit Segmented LED Visualizer -->
-            <div class="viz-strip">
-              <canvas id="viz-canvas" width="160" height="26" aria-label="Live 16-bit audio spectrum visualizer"></canvas>
-            </div>
-
-            <!-- 4. Classic Bordered 16-Bit JRPG Dialogue Box -->
-            <div class="rpg-dialogue" id="rpg-dialogue" role="region" aria-live="polite" title="Tap to reveal text instantly">
-              <div class="rpg-title-row">
-                <h2 class="rpg-town-name" id="rpg-town-name">Babylon Village</h2>
-                <span class="rpg-index-tag" id="rpg-index-tag">001/298</span>
+            <!-- VIEW 2: MAIN_MENU (JRPG Command Box) -->
+            <div class="lcd-view lcd-menu-view" id="view-main-menu" hidden>
+              <div class="os-header-bar">
+                <span class="os-header-title">LI-16 SYSTEM MENU</span>
+                <span class="os-header-meta" id="main-menu-explored">1/298</span>
               </div>
-              <p class="rpg-flavor" id="rpg-flavor"></p>
-              <span class="rpg-cursor" id="rpg-cursor" aria-hidden="true">▼</span>
+              <div class="os-command-box">
+                <ul class="os-menu-list" id="main-menu-list"></ul>
+              </div>
+              <div class="os-desc-box" id="main-menu-desc">Browse 298 Long Island towns &amp; landmarks.</div>
+              <div class="lcd-footer-hint">
+                <span>▲ ▼ MOVE</span>
+                <span>A SELECT</span>
+                <span>B EXIT</span>
+              </div>
             </div>
+
+            <!-- VIEW 3: LI_ATLAS (Fast-Jump 6-Row Pixel Directory + Pixel Scrollbar) -->
+            <div class="lcd-view lcd-atlas-view" id="view-li-atlas" hidden>
+              <div class="os-header-bar">
+                <span class="os-header-title">LI ATLAS</span>
+                <span class="os-header-meta" id="atlas-header-count">298 INDEXED</span>
+              </div>
+
+              <!-- Top Filter Tab Bar switched via LEFT / RIGHT -->
+              <div class="os-tabs-bar" id="atlas-tabs-bar"></div>
+
+              <!-- 6-Row Scrollable Pixel List + Right-Edge 1-Bit Scrollbar -->
+              <div class="os-atlas-body">
+                <ul class="os-atlas-list" id="atlas-pixel-list"></ul>
+                <div class="os-scrollbar" aria-hidden="true">
+                  <div class="os-scrollbar-thumb" id="atlas-scroll-thumb"></div>
+                </div>
+              </div>
+
+              <div class="lcd-footer-hint">
+                <span>◀ ▶ TAB</span>
+                <span>▲ ▼ SCROLL</span>
+                <span>A TUNE</span>
+              </div>
+            </div>
+
+            <!-- VIEW 4: WORKSHOP (Live Real-Time Chassis & Screen Preview) -->
+            <div class="lcd-view lcd-workshop-view" id="view-workshop" hidden>
+              <div class="os-header-bar">
+                <span class="os-header-title">WORKSHOP</span>
+                <span class="os-header-meta">LIVE PREVIEW</span>
+              </div>
+              <div class="os-command-box os-workshop-box">
+                <ul class="os-menu-list" id="workshop-list"></ul>
+                <div class="os-workshop-preview">
+                  <div class="ws-swatch-row" id="workshop-swatches"></div>
+                  <div class="ws-note">PRESS ◀ / ▶ TO TRANSFORM LIVE</div>
+                </div>
+              </div>
+              <div class="lcd-footer-hint">
+                <span>▲ ▼ ROW</span>
+                <span>◀ ▶ CYCLE</span>
+                <span>B BACK</span>
+              </div>
+            </div>
+
+            <!-- VIEW 5: SOUND / FOLEY -->
+            <div class="lcd-view lcd-sub-view" id="view-sound-foley" hidden>
+              <div class="os-header-bar">
+                <span class="os-header-title">SOUND / FOLEY</span>
+                <span class="os-header-meta" id="sound-biome-tag">SOUTH BAY</span>
+              </div>
+              <div class="os-command-box">
+                <ul class="os-menu-list" id="sound-menu-list"></ul>
+              </div>
+              <div class="os-desc-box" id="sound-menu-desc">Adjust ambience, lock favorite seed, or toggle LCD pixel grid.</div>
+              <div class="lcd-footer-hint">
+                <span>▲ ▼ ROW</span>
+                <span>A / ◀ ▶ EDIT</span>
+                <span>B BACK</span>
+              </div>
+            </div>
+
+            <!-- VIEW 6: STUDIO TOOLS (REC VIEW + 30s WAV Export) -->
+            <div class="lcd-view lcd-sub-view" id="view-studio-tools" hidden>
+              <div class="os-header-bar">
+                <span class="os-header-title">STUDIO TOOLS</span>
+                <span class="os-header-meta">CREATOR</span>
+              </div>
+              <div class="os-command-box">
+                <ul class="os-menu-list" id="studio-menu-list"></ul>
+              </div>
+              <div class="os-desc-box" id="studio-menu-desc">Clean recording mode &amp; broadcast-ready 30s stereo WAV bounce.</div>
+              <div class="lcd-footer-hint">
+                <span>▲ ▼ ROW</span>
+                <span>A RUN</span>
+                <span>B BACK</span>
+              </div>
+            </div>
+
+            <!-- Transient 1-Bit Pixel Status Toast Inside LCD -->
+            <div class="lcd-toast" id="lcd-toast" hidden></div>
           </div>
         </div>
 
-        <!-- Tactile Primary Hardware Controls -->
-        <div class="control-deck">
-          <!-- Row 1: Station Tuning & Primary Transport -->
-          <div class="transport-row">
-            <button type="button" class="hw-btn hw-btn-step" id="btn-prev" aria-label="Previous Station">
-              <span class="btn-cap">◀ PREV</span>
-            </button>
-
-            <button type="button" class="hw-btn hw-btn-play" id="btn-play" aria-label="Play or Pause">
-              <span class="btn-cap">
-                <span class="play-icon" id="play-icon">▶</span>
-                <span id="play-label">PLAY</span>
-              </span>
-            </button>
-
-            <button type="button" class="hw-btn hw-btn-step" id="btn-next" aria-label="Next Station">
-              <span class="btn-cap">NEXT ▶</span>
-            </button>
-          </div>
-
-          <!-- Row 2: Environmental Foley Hardware Switch + Volume Fader -->
-          <div class="foley-rack">
-            <button
-              type="button"
-              class="foley-switch"
-              id="btn-foley-toggle"
-              role="switch"
-              aria-checked="true"
-              aria-label="Toggle Environmental Foley Ambience"
-            >
-              <span class="switch-track">
-                <span class="switch-thumb"></span>
-              </span>
-              <span class="switch-copy">
-                <span class="switch-title">FOLEY</span>
-                <span class="switch-sub" id="foley-biome-label">Bay Breeze &amp; Gulls</span>
-              </span>
-            </button>
-
-            <div class="foley-fader-wrap">
-              <div class="fader-labels">
-                <span>AMBIENCE</span>
-                <span id="foley-vol-pct">55%</span>
+        <!-- ================================================================ -->
+        <!-- TACTILE PHYSICAL HARDWARE CONTROL DECK                           -->
+        <!-- Ergonomic Cross D-Pad + Offset B/A + MENU / PLAY / RE-ROLL       -->
+        <!-- ================================================================ -->
+        <div class="hardware-deck" role="group" aria-label="LI-16 Physical Controls">
+          <!-- Upper Row: Sculpted Cross D-Pad (Left) + Offset B / A Action Buttons (Right) -->
+          <div class="primary-controls">
+            <!-- Physical Cross D-Pad -->
+            <div class="dpad-well">
+              <div class="dpad-cross">
+                <button type="button" class="dpad-btn dpad-up" id="btn-dpad-up" aria-label="D-Pad Up">
+                  <span class="dpad-arrow">▲</span>
+                </button>
+                <button type="button" class="dpad-btn dpad-left" id="btn-dpad-left" aria-label="D-Pad Left">
+                  <span class="dpad-arrow">◀</span>
+                </button>
+                <span class="dpad-center" aria-hidden="true"></span>
+                <button type="button" class="dpad-btn dpad-right" id="btn-dpad-right" aria-label="D-Pad Right">
+                  <span class="dpad-arrow">▶</span>
+                </button>
+                <button type="button" class="dpad-btn dpad-down" id="btn-dpad-down" aria-label="D-Pad Down">
+                  <span class="dpad-arrow">▼</span>
+                </button>
               </div>
-              <input
-                type="range"
-                class="hw-slider"
-                id="foley-slider"
-                min="0"
-                max="100"
-                value="55"
-                aria-label="Foley Ambience Volume"
-              />
+            </div>
+
+            <!-- Offset Game Boy Style B (Back) & A (Confirm) Circular Buttons -->
+            <div class="ab-cluster">
+              <div class="ab-unit ab-unit-b">
+                <button type="button" class="round-btn round-btn-b" id="btn-b" aria-label="B Button (Back / Cancel)">
+                  <span class="round-cap">B</span>
+                </button>
+                <span class="hw-silkscreen">BACK</span>
+              </div>
+
+              <div class="ab-unit ab-unit-a">
+                <button type="button" class="round-btn round-btn-a" id="btn-a" aria-label="A Button (Confirm / Select)">
+                  <span class="round-cap">A</span>
+                </button>
+                <span class="hw-silkscreen">SELECT</span>
+              </div>
             </div>
           </div>
 
-          <!-- Row 3: TikTok Audition Controls (Always Visible for Live Recording) -->
-          <div class="audition-row">
-            <button type="button" class="hw-btn hw-btn-audition" id="btn-reroll" title="Generate new melodic variation for this station">
-              <span class="btn-cap">↻ RE-ROLL</span>
-            </button>
+          <!-- Lower Row: Tactile Quick-Access System Pill Buttons (MENU, PLAY/PAUSE, RE-ROLL) -->
+          <div class="mini-deck-row">
+            <div class="mini-unit">
+              <button type="button" class="pill-btn pill-btn-menu" id="btn-menu" aria-label="Menu Button">
+                <span class="pill-cap">MENU</span>
+              </button>
+              <span class="hw-silkscreen">SYSTEM</span>
+            </div>
 
-            <button type="button" class="hw-btn hw-btn-audition" id="btn-lock-seed" aria-pressed="false" title="Lock favorite seed for this station">
-              <span class="btn-cap" id="lock-seed-label">☆ LOCK SEED</span>
-            </button>
-          </div>
+            <div class="mini-unit">
+              <button type="button" class="pill-btn pill-btn-play" id="btn-play" aria-label="Play or Pause">
+                <span class="pill-cap">
+                  <span id="play-icon">▶</span> <span id="play-label">PLAY</span>
+                </span>
+              </button>
+              <span class="hw-silkscreen">TRANSPORT</span>
+            </div>
 
-          <!-- Row 4: Utility Chrome (Cleanly Hidden in REC VIEW Mode) -->
-          <div class="utility-row" id="utility-row">
-            <button type="button" class="hw-btn hw-btn-util" id="btn-open-atlas" title="Browse Searchable LI Atlas">
-              <span class="btn-cap">🗺 ATLAS</span>
-            </button>
-
-            <button type="button" class="hw-btn hw-btn-util" id="btn-open-workshop" title="12 Chassis & 12 Screen Themes">
-              <span class="btn-cap">🎨 THEMES</span>
-            </button>
-
-            <button type="button" class="hw-btn hw-btn-util hw-btn-export" id="btn-export-wav" title="Render 30-second broadcast WAV">
-              <span class="btn-cap" id="export-wav-label">⬇ 30s WAV</span>
-            </button>
+            <div class="mini-unit">
+              <button type="button" class="pill-btn pill-btn-reroll" id="btn-reroll" aria-label="Re-Roll Seed">
+                <span class="pill-cap">↻ ROLL</span>
+              </button>
+              <span class="hw-silkscreen">NEW SEED</span>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Bottom 20% Safe-Zone Lower Hardware Deck (Acoustic Speaker Grille & Serial Plate Only) -->
+      <!-- Bottom 20.5% Safe-Zone Lower Hardware Plate (Acoustic Speaker Grille & Serial Only) -->
       <footer class="bottom-safe-plate" aria-hidden="true">
         <div class="plate-seam"></div>
         <div class="plate-body">
           <div class="serial-plaque">
-            <span class="plaque-code">MODEL LI-16 // MK-II</span>
+            <span class="plaque-code">MODEL LI-16 // OS-II</span>
             <span class="plaque-desc">LONG ISLAND TOWN DECK</span>
             <span class="plaque-meta">NASSAU • SUFFOLK • GBA SYNTH</span>
           </div>
@@ -221,78 +316,6 @@
           </div>
         </div>
       </footer>
-
-      <!-- ================================================================ -->
-      <!-- SLIDE-UP DRAWER 1: SEARCHABLE "LI ATLAS" DIRECTORY               -->
-      <!-- ================================================================ -->
-      <div class="drawer-backdrop" id="atlas-backdrop" hidden></div>
-      <section class="slide-drawer" id="atlas-drawer" aria-label="Long Island Atlas Directory" hidden>
-        <div class="drawer-handle"></div>
-        <header class="drawer-header">
-          <div>
-            <h2 class="drawer-title">LI ATLAS</h2>
-            <p class="drawer-subtitle" id="atlas-count-label">298 LOCATIONS INDEXED</p>
-          </div>
-          <div class="drawer-header-actions">
-            <button type="button" class="random-unexplored-btn" id="btn-random-unexplored" title="Jump to a random unexplored Long Island location">
-              ✦ RANDOM UNEXPLORED
-            </button>
-            <button type="button" class="drawer-close-btn" id="btn-close-atlas" aria-label="Close Atlas">✕</button>
-          </div>
-        </header>
-
-        <div class="atlas-controls">
-          <div class="atlas-search-wrap">
-            <input
-              type="search"
-              class="atlas-search-input"
-              id="atlas-search"
-              placeholder="Search villages, beaches, farms, parks..."
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <button type="button" class="search-clear-btn" id="btn-clear-search" hidden aria-label="Clear Search">✕</button>
-          </div>
-
-          <div class="atlas-pills-row" id="atlas-category-pills" role="tablist" aria-label="Filter by category"></div>
-
-          <div class="atlas-subbar">
-            <div class="county-toggle" id="atlas-county-toggle" role="group" aria-label="Filter by county">
-              <button type="button" class="county-btn active" data-county="ALL">ALL</button>
-              <button type="button" class="county-btn" data-county="NASSAU">NASSAU</button>
-              <button type="button" class="county-btn" data-county="SUFFOLK">SUFFOLK</button>
-            </div>
-            <span class="atlas-match-stat" id="atlas-match-stat">298 shown • 1 explored</span>
-          </div>
-        </div>
-
-        <div class="atlas-list" id="atlas-list" role="listbox" aria-label="Long Island locations"></div>
-      </section>
-
-      <!-- ================================================================ -->
-      <!-- SLIDE-UP DRAWER 2: WORKSHOP THEME PICKER (12 CHASSIS + 12 LCD)   -->
-      <!-- ================================================================ -->
-      <div class="drawer-backdrop" id="workshop-backdrop" hidden></div>
-      <section class="slide-drawer" id="workshop-drawer" aria-label="Hardware Workshop Theme Customizer" hidden>
-        <div class="drawer-handle"></div>
-        <header class="drawer-header">
-          <div>
-            <h2 class="drawer-title">WORKSHOP</h2>
-            <p class="drawer-subtitle">12 CHASSIS SHELLS • 12 SCREEN PALETTES</p>
-          </div>
-          <button type="button" class="drawer-close-btn" id="btn-close-workshop" aria-label="Close Workshop">✕</button>
-        </header>
-
-        <div class="workshop-tabs" role="tablist">
-          <button type="button" class="workshop-tab active" id="tab-chassis" data-tab="chassis">CHASSIS (12)</button>
-          <button type="button" class="workshop-tab" id="tab-screen" data-tab="screen">SCREEN LCD (12)</button>
-        </div>
-
-        <div class="workshop-grid" id="workshop-grid"></div>
-      </section>
-
-      <!-- Subtle Toast Notification Inside Frame -->
-      <div class="deck-toast" id="deck-toast" role="status" aria-live="polite" hidden></div>
     </section>
   </main>
 

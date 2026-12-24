@@ -17,7 +17,7 @@ import {
   triggerLead,
 } from './instruments.js';
 import { startBiomeFoley } from './foley.js';
-import { playMechanicalClick } from './clicks.js';
+import { playMechanicalClick, playUiBlip } from './clicks.js';
 
 export class TownDeckEngine {
   constructor() {
@@ -56,9 +56,17 @@ export class TownDeckEngine {
     return this.ctx;
   }
 
-  click(variant = 'press') {
+  click(variant = 'press', blipKind = null) {
     const ctx = this.ensureContext();
     playMechanicalClick(ctx, variant);
+    if (blipKind) {
+      playUiBlip(ctx, blipKind);
+    }
+  }
+
+  uiBlip(kind = 'move') {
+    const ctx = this.ensureContext();
+    playUiBlip(ctx, kind);
   }
 
   getAnalyser() {

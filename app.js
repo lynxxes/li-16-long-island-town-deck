@@ -1,9 +1,14 @@
 /**
- * LI-16: Long Island Town Deck — Main Application Controller
- * Phase 1 + Phase 2 Complete Long Island Atlas
+ * LI-16: Long Island Town Deck — 100% Button-Driven LCD Operating System
+ *
+ * Zero touch screen. Zero external HTML drawers.
+ * Every feature—station tuning, LI Atlas browsing, Workshop theme switching,
+ * Sound/Foley controls, Seed Re-Roll/Lock, REC VIEW, and 30s WAV export—runs
+ * natively inside the recessed non-touch LCD driven by D-Pad, A, B, MENU,
+ * PLAY/PAUSE, and RE-ROLL hardware controls.
  */
 
-import { BIOMES, CATEGORIES, STATIONS, STATION_BY_ID } from './data/atlas.js';
+import { BIOMES, STATIONS, STATION_BY_ID } from './data/atlas.js';
 import { CHASSIS_THEMES, SCREEN_PALETTES } from './data/themes.js';
 import { TownDeckEngine } from './audio/engine.js';
 import { formatSeedCode } from './audio/prng.js';
@@ -27,7 +32,6 @@ const LS_PIXEL_GRID = 'li16_pixel_grid_overlay';
 // CRISP 9x9 PIXEL-ART CATEGORY ICONS (SVG, ZERO ASSETS)
 // =========================================================================
 const CATEGORY_ICONS = {
-  // House for Town
   town: `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
     <rect x="4" y="0" width="1" height="1" fill="currentColor"/>
     <rect x="3" y="1" width="3" height="1" fill="currentColor"/>
@@ -38,7 +42,6 @@ const CATEGORY_ICONS = {
     <rect x="4" y="6" width="2" height="3" fill="var(--scr-bg)"/>
     <rect x="2" y="6" width="1" height="1" fill="var(--scr-accent)"/>
   </svg>`,
-  // Wave for Beach
   beach: `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
     <rect x="1" y="2" width="3" height="1" fill="currentColor"/>
     <rect x="0" y="3" width="2" height="1" fill="currentColor"/>
@@ -50,7 +53,6 @@ const CATEGORY_ICONS = {
     <rect x="6" y="5" width="3" height="1" fill="var(--scr-accent)"/>
     <rect x="0" y="8" width="9" height="1" fill="currentColor"/>
   </svg>`,
-  // Barn / Leaf for Farm
   farm: `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
     <rect x="3" y="1" width="3" height="1" fill="currentColor"/>
     <rect x="2" y="2" width="5" height="1" fill="currentColor"/>
@@ -60,7 +62,6 @@ const CATEGORY_ICONS = {
     <rect x="4" y="6" width="1" height="2" fill="var(--scr-accent)"/>
     <rect x="4" y="2" width="1" height="1" fill="var(--scr-accent)"/>
   </svg>`,
-  // Castle / Star for Landmark
   landmark: `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
     <rect x="0" y="1" width="2" height="2" fill="currentColor"/>
     <rect x="3" y="1" width="3" height="2" fill="currentColor"/>
@@ -71,7 +72,53 @@ const CATEGORY_ICONS = {
     <rect x="7" y="4" width="1" height="1" fill="var(--scr-accent)"/>
     <rect x="4" y="4" width="1" height="1" fill="var(--scr-accent)"/>
   </svg>`,
+  random: `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
+    <rect x="4" y="0" width="1" height="2" fill="currentColor"/>
+    <rect x="3" y="2" width="3" height="1" fill="currentColor"/>
+    <rect x="0" y="3" width="9" height="2" fill="currentColor"/>
+    <rect x="2" y="5" width="5" height="1" fill="currentColor"/>
+    <rect x="1" y="6" width="3" height="2" fill="currentColor"/>
+    <rect x="5" y="6" width="3" height="2" fill="currentColor"/>
+    <rect x="4" y="3" width="1" height="1" fill="var(--scr-bg)"/>
+  </svg>`,
 };
+
+// =========================================================================
+// LCD OS DEFINITIONS
+// =========================================================================
+const MAIN_MENU_ITEMS = [
+  {
+    id: 'LI_ATLAS',
+    label: 'LI ATLAS',
+    desc: `Browse all ${STATIONS.length} Long Island towns, beaches & landmarks.`,
+  },
+  {
+    id: 'WORKSHOP',
+    label: 'WORKSHOP',
+    desc: 'Cycle 12 Matte Chassis & 12 Screen Palettes live.',
+  },
+  {
+    id: 'SOUND_FOLEY',
+    label: 'SOUND / FOLEY',
+    desc: 'Toggle Foley bus, Lock Seed & 1-Bit LCD Pixel Grid.',
+  },
+  {
+    id: 'STUDIO_TOOLS',
+    label: 'STUDIO TOOLS',
+    desc: 'Toggle REC VIEW & Export broadcast 30s stereo WAV.',
+  },
+];
+
+const ATLAS_TABS = [
+  { id: 'ALL', label: 'ALL', filter: () => true },
+  { id: 'NASSAU', label: 'NASSAU', filter: (s) => s.countyUpper === 'NASSAU' },
+  { id: 'SUFFOLK', label: 'SUFFOLK', filter: (s) => s.countyUpper === 'SUFFOLK' },
+  { id: 'BEACHES', label: 'BEACHES', filter: (s) => s.category === 'beach' },
+  { id: 'FARMS', label: 'FARMS', filter: (s) => s.category === 'farm' },
+  { id: 'LANDMARKS', label: 'LANDMARKS', filter: (s) => s.category === 'landmark' },
+];
+
+const ATLAS_VISIBLE_ROWS = 6;
 
 // =========================================================================
 // SAFE LOCALSTORAGE HELPERS
@@ -94,29 +141,49 @@ function writeJson(key, value) {
 }
 
 // =========================================================================
-// APPLICATION STATE
+// OS STATE MACHINE
 // =========================================================================
 const state = {
+  // Active LCD OS View: 'NOW_PLAYING' | 'MAIN_MENU' | 'LI_ATLAS' | 'WORKSHOP' | 'SOUND_FOLEY' | 'STUDIO_TOOLS'
+  view: 'NOW_PLAYING',
+
+  // Station & Audio State
   stationIndex: 0,
-  sessionSeeds: new Map(), // stationId -> active integer seed
+  activeFilterTabIdx: 0,
+  sessionSeeds: new Map(),
   lockedSeeds: readJson(LS_LOCKED_SEEDS, {}),
   visitedIds: new Set(readJson(LS_VISITED, [])),
-  chassisId: localStorage.getItem(LS_CHASSIS) || CHASSIS_THEMES[0].id,
-  screenId: localStorage.getItem(LS_SCREEN) || SCREEN_PALETTES[0].id,
+  chassisIdx: 0,
+  screenIdx: 0,
   foleyEnabled: localStorage.getItem(LS_FOLEY_ON) !== 'false',
   foleyVolume: Number(localStorage.getItem(LS_FOLEY_VOL) || 55) / 100,
   pixelGridOn: localStorage.getItem(LS_PIXEL_GRID) !== 'false',
   recView: false,
   isExporting: false,
 
-  // Atlas Drawer Filters
-  atlasSearch: '',
-  atlasCategory: 'all',
-  atlasCounty: 'ALL',
-  workshopTab: 'chassis',
+  // Menu Cursors & Scroll Offsets
+  mainMenuCursor: 0,
+  atlasTabIdx: 0,
+  atlasCursor: 0, // 0 = ★ RANDOM UNEXPLORED, 1..N = filtered stations
+  atlasScrollTop: 0,
+  workshopCursor: 0, // 0 = CHASSIS, 1 = SCREEN
+  soundCursor: 0, // 0 = FOLEY ON/OFF, 1 = FOLEY VOL, 2 = LOCK SEED, 3 = PIXEL GRID
+  studioCursor: 0, // 0 = REC VIEW, 1 = EXPORT 30s WAV
 };
 
-// Restore last station if stored
+// Restore persisted settings
+const savedChassisId = localStorage.getItem(LS_CHASSIS);
+if (savedChassisId) {
+  const idx = CHASSIS_THEMES.findIndex((t) => t.id === savedChassisId);
+  if (idx >= 0) state.chassisIdx = idx;
+}
+
+const savedScreenId = localStorage.getItem(LS_SCREEN);
+if (savedScreenId) {
+  const idx = SCREEN_PALETTES.findIndex((p) => p.id === savedScreenId);
+  if (idx >= 0) state.screenIdx = idx;
+}
+
 const savedLastId = localStorage.getItem(LS_LAST_STATION);
 if (savedLastId && STATION_BY_ID.has(savedLastId)) {
   state.stationIndex = STATION_BY_ID.get(savedLastId).index;
@@ -129,9 +196,21 @@ const els = {
   shell: document.getElementById('handheld-shell'),
   ledPower: document.getElementById('led-power'),
   ledBeat: document.getElementById('led-beat'),
-  btnRecView: document.getElementById('btn-rec-view'),
+  recBadge: document.getElementById('rec-badge'),
+  recBadgeText: document.getElementById('rec-badge-text'),
   bezelReadout: document.getElementById('bezel-section-readout'),
 
+  // LCD Views
+  views: {
+    NOW_PLAYING: document.getElementById('view-now-playing'),
+    MAIN_MENU: document.getElementById('view-main-menu'),
+    LI_ATLAS: document.getElementById('view-li-atlas'),
+    WORKSHOP: document.getElementById('view-workshop'),
+    SOUND_FOLEY: document.getElementById('view-sound-foley'),
+    STUDIO_TOOLS: document.getElementById('view-studio-tools'),
+  },
+
+  // NOW_PLAYING Elements
   catIcon: document.getElementById('cat-pixel-icon'),
   statusCounty: document.getElementById('status-county'),
   statusBiome: document.getElementById('status-biome'),
@@ -139,62 +218,59 @@ const els = {
   statusKey: document.getElementById('status-key'),
   statusSeed: document.getElementById('status-seed'),
   statusTownship: document.getElementById('status-township'),
-
   spriteViewport: document.getElementById('sprite-viewport'),
   spriteCanvas: document.getElementById('sprite-canvas'),
   vizCanvas: document.getElementById('viz-canvas'),
-
-  rpgDialogue: document.getElementById('rpg-dialogue'),
   rpgTownName: document.getElementById('rpg-town-name'),
   rpgIndexTag: document.getElementById('rpg-index-tag'),
   rpgFlavor: document.getElementById('rpg-flavor'),
   rpgCursor: document.getElementById('rpg-cursor'),
+  foleyHud: document.getElementById('lcd-foley-hud'),
+  foleyHudLabel: document.getElementById('foley-hud-label'),
+  foleyHudPct: document.getElementById('foley-hud-pct'),
+  foleyHudBar: document.getElementById('foley-hud-bar'),
 
-  btnPrev: document.getElementById('btn-prev'),
+  // MAIN_MENU Elements
+  mainMenuList: document.getElementById('main-menu-list'),
+  mainMenuDesc: document.getElementById('main-menu-desc'),
+  mainMenuExplored: document.getElementById('main-menu-explored'),
+
+  // LI_ATLAS Elements
+  atlasHeaderCount: document.getElementById('atlas-header-count'),
+  atlasTabsBar: document.getElementById('atlas-tabs-bar'),
+  atlasPixelList: document.getElementById('atlas-pixel-list'),
+  atlasScrollThumb: document.getElementById('atlas-scroll-thumb'),
+
+  // WORKSHOP Elements
+  workshopList: document.getElementById('workshop-list'),
+  workshopSwatches: document.getElementById('workshop-swatches'),
+
+  // SOUND_FOLEY & STUDIO_TOOLS Elements
+  soundBiomeTag: document.getElementById('sound-biome-tag'),
+  soundMenuList: document.getElementById('sound-menu-list'),
+  soundMenuDesc: document.getElementById('sound-menu-desc'),
+  studioMenuList: document.getElementById('studio-menu-list'),
+  studioMenuDesc: document.getElementById('studio-menu-desc'),
+
+  // In-LCD Toast
+  lcdToast: document.getElementById('lcd-toast'),
+
+  // Physical Hardware Buttons
+  btnUp: document.getElementById('btn-dpad-up'),
+  btnDown: document.getElementById('btn-dpad-down'),
+  btnLeft: document.getElementById('btn-dpad-left'),
+  btnRight: document.getElementById('btn-dpad-right'),
+  btnA: document.getElementById('btn-a'),
+  btnB: document.getElementById('btn-b'),
+  btnMenu: document.getElementById('btn-menu'),
   btnPlay: document.getElementById('btn-play'),
   playIcon: document.getElementById('play-icon'),
   playLabel: document.getElementById('play-label'),
-  btnNext: document.getElementById('btn-next'),
-
-  btnFoleyToggle: document.getElementById('btn-foley-toggle'),
-  foleyBiomeLabel: document.getElementById('foley-biome-label'),
-  foleySlider: document.getElementById('foley-slider'),
-  foleyVolPct: document.getElementById('foley-vol-pct'),
-
   btnReroll: document.getElementById('btn-reroll'),
-  btnLockSeed: document.getElementById('btn-lock-seed'),
-  lockSeedLabel: document.getElementById('lock-seed-label'),
-
-  utilityRow: document.getElementById('utility-row'),
-  btnOpenAtlas: document.getElementById('btn-open-atlas'),
-  btnOpenWorkshop: document.getElementById('btn-open-workshop'),
-  btnExportWav: document.getElementById('btn-export-wav'),
-  exportWavLabel: document.getElementById('export-wav-label'),
-
-  atlasBackdrop: document.getElementById('atlas-backdrop'),
-  atlasDrawer: document.getElementById('atlas-drawer'),
-  atlasCountLabel: document.getElementById('atlas-count-label'),
-  btnRandomUnexplored: document.getElementById('btn-random-unexplored'),
-  btnCloseAtlas: document.getElementById('btn-close-atlas'),
-  atlasSearch: document.getElementById('atlas-search'),
-  btnClearSearch: document.getElementById('btn-clear-search'),
-  atlasCategoryPills: document.getElementById('atlas-category-pills'),
-  atlasCountyToggle: document.getElementById('atlas-county-toggle'),
-  atlasMatchStat: document.getElementById('atlas-match-stat'),
-  atlasList: document.getElementById('atlas-list'),
-
-  workshopBackdrop: document.getElementById('workshop-backdrop'),
-  workshopDrawer: document.getElementById('workshop-drawer'),
-  btnCloseWorkshop: document.getElementById('btn-close-workshop'),
-  tabChassis: document.getElementById('tab-chassis'),
-  tabScreen: document.getElementById('tab-screen'),
-  workshopGrid: document.getElementById('workshop-grid'),
-
-  toast: document.getElementById('deck-toast'),
 };
 
 // =========================================================================
-// ENGINE & VISUALIZERS
+// AUDIO ENGINE & 1-BIT VISUALIZERS
 // =========================================================================
 const engine = new TownDeckEngine();
 engine.setFoleyEnabled(state.foleyEnabled);
@@ -257,33 +333,75 @@ function finishTypewriterImmediately() {
     typewriterTimer = null;
     els.rpgFlavor.textContent = fullFlavorText;
     els.rpgCursor.classList.add('visible');
+    return true;
   }
+  return false;
 }
 
 // =========================================================================
-// TOAST FEEDBACK
+// TRANSIENT IN-LCD TOAST & LIVE FOLEY VOLUME HUD
 // =========================================================================
 let toastTimer = null;
-function showToast(msg) {
-  els.toast.textContent = msg;
-  els.toast.hidden = false;
-  els.toast.classList.add('show');
+function showLcdToast(msg) {
+  els.lcdToast.textContent = msg;
+  els.lcdToast.hidden = false;
+  els.lcdToast.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    els.toast.classList.remove('show');
+    els.lcdToast.classList.remove('show');
     setTimeout(() => {
-      if (!els.toast.classList.contains('show')) {
-        els.toast.hidden = true;
+      if (!els.lcdToast.classList.contains('show')) {
+        els.lcdToast.hidden = true;
       }
-    }, 220);
-  }, 2000);
+    }, 180);
+  }, 1700);
+}
+
+let foleyHudTimer = null;
+function renderPixelMeter(pct) {
+  const totalSegs = 12;
+  const lit = Math.round((pct / 100) * totalSegs);
+  let html = '';
+  for (let i = 0; i < totalSegs; i++) {
+    html += `<span class="meter-seg${i < lit ? ' lit' : ''}"></span>`;
+  }
+  return html;
+}
+
+function showFoleyHud() {
+  const station = getCurrentStation();
+  const biome = BIOMES[station.biome] || BIOMES.south_shore_bay;
+  const pct = state.foleyEnabled ? Math.round(state.foleyVolume * 100) : 0;
+
+  els.foleyHudLabel.textContent = state.foleyEnabled
+    ? `FOLEY: ${biome.foleyLabel.toUpperCase()}`
+    : 'FOLEY: MUTED';
+  els.foleyHudPct.textContent = `${pct}%`;
+  els.foleyHudBar.innerHTML = renderPixelMeter(pct);
+
+  els.foleyHud.hidden = false;
+  els.foleyHud.classList.add('show');
+  if (foleyHudTimer) clearTimeout(foleyHudTimer);
+  foleyHudTimer = setTimeout(() => {
+    els.foleyHud.classList.remove('show');
+    setTimeout(() => {
+      if (!els.foleyHud.classList.contains('show')) {
+        els.foleyHud.hidden = true;
+      }
+    }, 180);
+  }, 1800);
 }
 
 // =========================================================================
-// STATION & SEED LOGIC
+// STATION, FILTER & SEED HELPERS
 // =========================================================================
 function getCurrentStation() {
   return STATIONS[state.stationIndex];
+}
+
+function getFilteredStationsForTab(tabIdx) {
+  const tab = ATLAS_TABS[tabIdx] || ATLAS_TABS[0];
+  return STATIONS.filter(tab.filter);
 }
 
 function getActiveSeed(station) {
@@ -305,11 +423,8 @@ function markVisited(stationId) {
   }
 }
 
-function updateLockButtonUI(station, seed) {
+function updateSeedBadge(station, seed) {
   const isLocked = state.lockedSeeds[station.id] === seed;
-  els.btnLockSeed.setAttribute('aria-pressed', String(isLocked));
-  els.btnLockSeed.classList.toggle('is-locked', isLocked);
-  els.lockSeedLabel.textContent = isLocked ? '★ LOCKED' : '☆ LOCK SEED';
   els.statusSeed.textContent = `${formatSeedCode(seed)}${isLocked ? '★' : ''}`;
 }
 
@@ -341,7 +456,6 @@ function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
 
   // Update LCD Status Bar
   els.catIcon.innerHTML = CATEGORY_ICONS[station.category] || CATEGORY_ICONS.town;
-  els.catIcon.setAttribute('title', station.category.toUpperCase());
   els.statusCounty.textContent = station.countyUpper;
   els.statusBiome.textContent = biome.shortName;
   els.statusTownship.textContent = `${station.township} • ${station.category.toUpperCase()}`;
@@ -359,27 +473,116 @@ function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
     els.statusKey.textContent = meta.keyName;
   }
 
-  // Update 1-Bit Landmark Sprite Viewport & Foley Label
+  // Update 1-Bit Landmark Sprite Viewport
   spriteRenderer.setStation(station, activeBpm);
-  els.foleyBiomeLabel.textContent = biome.foleyLabel;
 
   // Update RPG Dialogue Box
   els.rpgTownName.textContent = station.name;
   els.rpgIndexTag.textContent = `${String(state.stationIndex + 1).padStart(3, '0')}/${STATIONS.length}`;
   startTypewriter(station.description);
 
-  // Update Seed Lock UI
-  updateLockButtonUI(station, seed);
-
+  updateSeedBadge(station, seed);
   updateTransportUI();
 }
 
+function tuneRelativeInFilter(delta) {
+  const list = getFilteredStationsForTab(state.activeFilterTabIdx);
+  if (!list.length) return;
+  const curr = getCurrentStation();
+  const pos = list.findIndex((s) => s.id === curr.id);
+  const nextPos = pos === -1 ? 0 : (pos + delta + list.length) % list.length;
+  selectStation(list[nextPos].index, true, false);
+}
+
+function adjustFoleyVolume(deltaPct) {
+  const currentPct = Math.round(state.foleyVolume * 100);
+  const nextPct = Math.max(0, Math.min(100, currentPct + deltaPct));
+  state.foleyVolume = nextPct / 100;
+  if (nextPct > 0 && !state.foleyEnabled) {
+    state.foleyEnabled = true;
+    localStorage.setItem(LS_FOLEY_ON, 'true');
+    engine.setFoleyEnabled(true);
+  }
+  localStorage.setItem(LS_FOLEY_VOL, String(nextPct));
+  engine.setFoleyVolume(state.foleyVolume);
+}
+
+function toggleFoleyBus() {
+  state.foleyEnabled = !state.foleyEnabled;
+  localStorage.setItem(LS_FOLEY_ON, String(state.foleyEnabled));
+  engine.setFoleyEnabled(state.foleyEnabled);
+}
+
+function toggleLockSeed() {
+  const station = getCurrentStation();
+  const seed = getActiveSeed(station);
+  if (state.lockedSeeds[station.id] === seed) {
+    delete state.lockedSeeds[station.id];
+    showLcdToast(`UNLOCKED ${formatSeedCode(seed)}`);
+  } else {
+    state.lockedSeeds[station.id] = seed;
+    showLcdToast(`LOCKED ${formatSeedCode(seed)} ★`);
+  }
+  writeJson(LS_LOCKED_SEEDS, state.lockedSeeds);
+  updateSeedBadge(station, seed);
+}
+
+function togglePixelGrid() {
+  state.pixelGridOn = !state.pixelGridOn;
+  localStorage.setItem(LS_PIXEL_GRID, String(state.pixelGridOn));
+  els.spriteViewport.classList.toggle('pixel-grid-on', state.pixelGridOn);
+}
+
+function toggleRecView() {
+  state.recView = !state.recView;
+  els.shell.classList.toggle('rec-view', state.recView);
+  els.recBadgeText.textContent = state.recView ? 'REC' : 'OS v2.0';
+}
+
+function rerollCurrentSeed() {
+  const station = getCurrentStation();
+  const current = getActiveSeed(station);
+  const nextSeed = current + 1;
+  state.sessionSeeds.set(station.id, nextSeed);
+  updateSeedBadge(station, nextSeed);
+
+  if (engine.isPlaying) {
+    engine.loadAndPlay(station, nextSeed, true);
+  } else {
+    const meta = engine.previewMetadata(station, nextSeed);
+    els.statusBpm.textContent = `${meta.bpm} BPM`;
+    els.statusKey.textContent = meta.keyName;
+    spriteRenderer.setBpm(meta.bpm);
+  }
+  showLcdToast(`SEED ROLLED → ${formatSeedCode(nextSeed)}`);
+}
+
+async function runExportWav() {
+  if (state.isExporting) return;
+  state.isExporting = true;
+  renderActiveView();
+  showLcdToast('RENDERING 30s WAV...');
+
+  try {
+    const station = getCurrentStation();
+    const seed = getActiveSeed(station);
+    const { filename } = await export30sWav(station, seed, state.foleyEnabled, state.foleyVolume);
+    showLcdToast(`SAVED: ${filename.slice(0, 26)}`);
+  } catch (err) {
+    console.error('WAV export failed:', err);
+    showLcdToast('WAV EXPORT ERROR');
+  } finally {
+    state.isExporting = false;
+    renderActiveView();
+  }
+}
+
 // =========================================================================
-// THEME APPLICATION (12 CHASSIS + 12 SCREEN PALETTES)
+// THEME APPLICATION (LIVE REAL-TIME CHASSIS + SCREEN SWITCHING)
 // =========================================================================
-function applyChassisTheme(id) {
-  const theme = CHASSIS_THEMES.find((t) => t.id === id) || CHASSIS_THEMES[0];
-  state.chassisId = theme.id;
+function applyChassisByIndex(idx) {
+  state.chassisIdx = ((idx % CHASSIS_THEMES.length) + CHASSIS_THEMES.length) % CHASSIS_THEMES.length;
+  const theme = CHASSIS_THEMES[state.chassisIdx];
   localStorage.setItem(LS_CHASSIS, theme.id);
 
   const root = document.documentElement;
@@ -391,9 +594,9 @@ function applyChassisTheme(id) {
   if (metaTheme) metaTheme.setAttribute('content', theme.vars['--chassis-bg']);
 }
 
-function applyScreenPalette(id) {
-  const pal = SCREEN_PALETTES.find((p) => p.id === id) || SCREEN_PALETTES[0];
-  state.screenId = pal.id;
+function applyScreenByIndex(idx) {
+  state.screenIdx = ((idx % SCREEN_PALETTES.length) + SCREEN_PALETTES.length) % SCREEN_PALETTES.length;
+  const pal = SCREEN_PALETTES[state.screenIdx];
   localStorage.setItem(LS_SCREEN, pal.id);
 
   const root = document.documentElement;
@@ -405,421 +608,621 @@ function applyScreenPalette(id) {
 }
 
 // =========================================================================
-// LI ATLAS DRAWER (INSTANT <10MS SEARCH & FILTER ACROSS ALL 298+ STATIONS)
+// LCD OS VIEW SWITCHING & RENDERING
 // =========================================================================
-function renderCategoryPills() {
-  const frag = document.createDocumentFragment();
-  for (const cat of CATEGORIES) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `cat-pill${state.atlasCategory === cat.id ? ' active' : ''}`;
-    btn.dataset.category = cat.id;
-    btn.textContent = cat.label;
-    frag.appendChild(btn);
+function setView(viewName) {
+  state.view = viewName;
+  for (const [name, el] of Object.entries(els.views)) {
+    el.hidden = name !== viewName;
   }
-  els.atlasCategoryPills.innerHTML = '';
-  els.atlasCategoryPills.appendChild(frag);
+  els.btnMenu.classList.toggle('is-active', viewName !== 'NOW_PLAYING');
+  renderActiveView();
 }
 
-function getFilteredStations() {
-  const q = state.atlasSearch.trim().toLowerCase();
-  const cat = state.atlasCategory;
-  const county = state.atlasCounty;
-
-  const out = [];
-  for (let i = 0; i < STATIONS.length; i++) {
-    const s = STATIONS[i];
-    if (cat !== 'all' && s.category !== cat) continue;
-    if (county !== 'ALL' && s.countyUpper !== county) continue;
-    if (q && !s.searchText.includes(q)) continue;
-    out.push(s);
+function renderActiveView() {
+  switch (state.view) {
+    case 'MAIN_MENU':
+      renderMainMenu();
+      break;
+    case 'LI_ATLAS':
+      renderAtlasView();
+      break;
+    case 'WORKSHOP':
+      renderWorkshopView();
+      break;
+    case 'SOUND_FOLEY':
+      renderSoundView();
+      break;
+    case 'STUDIO_TOOLS':
+      renderStudioView();
+      break;
+    default:
+      break;
   }
-  return out;
 }
 
-function renderAtlasList() {
-  const filtered = getFilteredStations();
-  const activeId = getCurrentStation().id;
+function renderMainMenu() {
+  els.mainMenuExplored.textContent = `${state.visitedIds.size}/${STATIONS.length}`;
+  els.mainMenuList.innerHTML = MAIN_MENU_ITEMS.map((item, idx) => {
+    const active = idx === state.mainMenuCursor;
+    return `<li class="os-menu-row${active ? ' is-selected' : ''}">
+      <span class="os-cursor">${active ? '▶' : ' '}</span>
+      <span class="os-row-label">${item.label}</span>
+    </li>`;
+  }).join('');
+  els.mainMenuDesc.textContent = MAIN_MENU_ITEMS[state.mainMenuCursor].desc;
+}
 
-  els.atlasCountLabel.textContent = `${STATIONS.length} LOCATIONS INDEXED`;
-  els.atlasMatchStat.textContent = `${filtered.length} shown • ${state.visitedIds.size}/${STATIONS.length} explored`;
+function getAtlasRows() {
+  const stations = getFilteredStationsForTab(state.atlasTabIdx);
+  return [{ isRandom: true, name: '★ RANDOM UNEXPLORED', category: 'random' }, ...stations];
+}
 
-  const frag = document.createDocumentFragment();
+function renderAtlasView() {
+  const tab = ATLAS_TABS[state.atlasTabIdx];
+  const rows = getAtlasRows();
+  const totalCount = rows.length;
+  const stationCount = totalCount - 1;
 
-  if (filtered.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'atlas-empty';
-    empty.textContent = 'No Long Island locations match your filter.';
-    frag.appendChild(empty);
-  } else {
-    for (let i = 0; i < filtered.length; i++) {
-      const s = filtered[i];
-      const biome = BIOMES[s.biome] || BIOMES.south_shore_bay;
-      const isCurrent = s.id === activeId;
-      const isLocked = typeof state.lockedSeeds[s.id] === 'number';
-      const isVisited = state.visitedIds.has(s.id);
+  els.atlasHeaderCount.textContent = `${stationCount} ${tab.id === 'ALL' ? 'INDEXED' : tab.label}`;
 
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = `atlas-row${isCurrent ? ' is-active' : ''}${isVisited ? ' is-visited' : ''}`;
-      row.dataset.index = String(s.index);
-      row.setAttribute('role', 'option');
-      row.setAttribute('aria-selected', String(isCurrent));
+  // Clamp cursor & sliding 6-row window
+  state.atlasCursor = Math.max(0, Math.min(totalCount - 1, state.atlasCursor));
+  if (state.atlasCursor < state.atlasScrollTop) {
+    state.atlasScrollTop = state.atlasCursor;
+  } else if (state.atlasCursor >= state.atlasScrollTop + ATLAS_VISIBLE_ROWS) {
+    state.atlasScrollTop = state.atlasCursor - ATLAS_VISIBLE_ROWS + 1;
+  }
+  const maxScroll = Math.max(0, totalCount - ATLAS_VISIBLE_ROWS);
+  state.atlasScrollTop = Math.max(0, Math.min(maxScroll, state.atlasScrollTop));
 
-      row.innerHTML = `
-        <span class="atlas-row-icon">${CATEGORY_ICONS[s.category] || CATEGORY_ICONS.town}</span>
-        <span class="atlas-row-main">
-          <span class="atlas-row-name">${s.name}</span>
-          <span class="atlas-row-meta">${s.township} • ${s.countyUpper} • ${biome.shortName}</span>
-        </span>
-        <span class="atlas-row-badges">
-          ${isLocked ? '<span class="row-star" title="Seed Locked">★</span>' : ''}
-          ${isVisited ? '<span class="row-dot visited" title="Explored"></span>' : '<span class="row-dot" title="Unexplored"></span>'}
-        </span>
-      `;
-      frag.appendChild(row);
+  // Render Top Filter Tabs
+  els.atlasTabsBar.innerHTML = ATLAS_TABS.map((t, i) => {
+    const active = i === state.atlasTabIdx;
+    return `<span class="os-tab${active ? ' is-active' : ''}">${t.label}</span>`;
+  }).join('');
+
+  // Render 6-row visible slice
+  const activeStationId = getCurrentStation().id;
+  const slice = rows.slice(state.atlasScrollTop, state.atlasScrollTop + ATLAS_VISIBLE_ROWS);
+
+  els.atlasPixelList.innerHTML = slice
+    .map((item, localIdx) => {
+      const globalIdx = state.atlasScrollTop + localIdx;
+      const isSelected = globalIdx === state.atlasCursor;
+
+      if (item.isRandom) {
+        return `<li class="os-atlas-row os-random-row${isSelected ? ' is-selected' : ''}">
+          <span class="os-cursor">${isSelected ? '▶' : ' '}</span>
+          <span class="os-cat-mini">${CATEGORY_ICONS.random}</span>
+          <span class="os-atlas-name">RANDOM UNEXPLORED</span>
+          <span class="os-atlas-flag">✦</span>
+        </li>`;
+      }
+
+      const isCurrent = item.id === activeStationId;
+      const isLocked = typeof state.lockedSeeds[item.id] === 'number';
+      const isVisited = state.visitedIds.has(item.id);
+      const flag = isCurrent ? '♪' : isLocked ? '★' : isVisited ? '•' : '';
+
+      return `<li class="os-atlas-row${isSelected ? ' is-selected' : ''}${isCurrent ? ' is-playing-row' : ''}">
+        <span class="os-cursor">${isSelected ? '▶' : ' '}</span>
+        <span class="os-cat-mini">${CATEGORY_ICONS[item.category] || CATEGORY_ICONS.town}</span>
+        <span class="os-atlas-name">${item.name}</span>
+        <span class="os-atlas-flag">${flag}</span>
+      </li>`;
+    })
+    .join('');
+
+  // Update 1-bit pixel scrollbar thumb
+  const thumbPct = Math.max(12, Math.min(100, (ATLAS_VISIBLE_ROWS / Math.max(1, totalCount)) * 100));
+  const topPct = maxScroll > 0 ? (state.atlasScrollTop / maxScroll) * (100 - thumbPct) : 0;
+  els.atlasScrollThumb.style.height = `${thumbPct}%`;
+  els.atlasScrollThumb.style.top = `${topPct}%`;
+}
+
+function renderWorkshopView() {
+  const chassis = CHASSIS_THEMES[state.chassisIdx];
+  const screen = SCREEN_PALETTES[state.screenIdx];
+
+  const rows = [
+    {
+      label: 'CHASSIS',
+      value: chassis.name,
+      count: `${String(state.chassisIdx + 1).padStart(2, '0')}/${CHASSIS_THEMES.length}`,
+    },
+    {
+      label: 'SCREEN',
+      value: screen.name,
+      count: `${String(state.screenIdx + 1).padStart(2, '0')}/${SCREEN_PALETTES.length}`,
+    },
+  ];
+
+  els.workshopList.innerHTML = rows
+    .map((r, i) => {
+      const active = i === state.workshopCursor;
+      return `<li class="os-workshop-row${active ? ' is-selected' : ''}">
+        <div class="ws-row-head">
+          <span class="os-cursor">${active ? '▶' : ' '}</span>
+          <span class="ws-row-key">${r.label}</span>
+          <span class="ws-row-count">${r.count}</span>
+        </div>
+        <div class="ws-row-val">◀ ${r.value} ▶</div>
+      </li>`;
+    })
+    .join('');
+
+  const activeObj = state.workshopCursor === 0 ? chassis : screen;
+  els.workshopSwatches.innerHTML = activeObj.swatch
+    .map((c) => `<span class="ws-swatch" style="background:${c}"></span>`)
+    .join('');
+}
+
+function renderSoundView() {
+  const station = getCurrentStation();
+  const biome = BIOMES[station.biome] || BIOMES.south_shore_bay;
+  const seed = getActiveSeed(station);
+  const isLocked = state.lockedSeeds[station.id] === seed;
+  const volPct = Math.round(state.foleyVolume * 100);
+
+  els.soundBiomeTag.textContent = biome.shortName;
+
+  const rows = [
+    { label: 'FOLEY BUS', value: state.foleyEnabled ? 'ON' : 'OFF', desc: `Ambience: ${biome.foleyLabel}.` },
+    {
+      label: 'FOLEY VOL',
+      value: `${volPct}%`,
+      desc: 'Use ◀ / ▶ to adjust environmental foley level.',
+    },
+    {
+      label: 'LOCK SEED',
+      value: isLocked ? `★ ${formatSeedCode(seed)}` : 'OFF',
+      desc: `Save favorite seed for ${station.name}.`,
+    },
+    {
+      label: 'PIXEL GRID',
+      value: state.pixelGridOn ? 'ON' : 'OFF',
+      desc: 'Toggle retro 1-bit LCD matrix grid overlay.',
+    },
+  ];
+
+  els.soundMenuList.innerHTML = rows
+    .map((r, i) => {
+      const active = i === state.soundCursor;
+      return `<li class="os-menu-row os-kv-row${active ? ' is-selected' : ''}">
+        <span class="os-cursor">${active ? '▶' : ' '}</span>
+        <span class="os-row-label">${r.label}</span>
+        <span class="os-row-val">[${r.value}]</span>
+      </li>`;
+    })
+    .join('');
+
+  els.soundMenuDesc.textContent = rows[state.soundCursor].desc;
+}
+
+function renderStudioView() {
+  const rows = [
+    {
+      label: 'REC VIEW',
+      value: state.recView ? 'ON' : 'OFF',
+      desc: 'Clean recording mode: hides OS badge & LCD hints.',
+    },
+    {
+      label: 'EXPORT 30s WAV',
+      value: state.isExporting ? 'WAIT...' : 'GO',
+      desc: 'Render 30s stereo GBA synth + foley WAV without clipping.',
+    },
+  ];
+
+  els.studioMenuList.innerHTML = rows
+    .map((r, i) => {
+      const active = i === state.studioCursor;
+      return `<li class="os-menu-row os-kv-row${active ? ' is-selected' : ''}">
+        <span class="os-cursor">${active ? '▶' : ' '}</span>
+        <span class="os-row-label">${r.label}</span>
+        <span class="os-row-val">[${r.value}]</span>
+      </li>`;
+    })
+    .join('');
+
+  els.studioMenuDesc.textContent = rows[state.studioCursor].desc;
+}
+
+// =========================================================================
+// HARDWARE INPUT ROUTER (D-PAD, A, B, MENU, PLAY, RE-ROLL)
+// =========================================================================
+function handleUp() {
+  if (state.view === 'NOW_PLAYING') {
+    engine.click('dpad', 'move');
+    adjustFoleyVolume(+5);
+    showFoleyHud();
+    return;
+  }
+  if (state.view === 'MAIN_MENU') {
+    engine.click('dpad', 'move');
+    state.mainMenuCursor = (state.mainMenuCursor - 1 + MAIN_MENU_ITEMS.length) % MAIN_MENU_ITEMS.length;
+    renderMainMenu();
+    return;
+  }
+  if (state.view === 'LI_ATLAS') {
+    engine.click('dpad', 'move');
+    const total = getAtlasRows().length;
+    state.atlasCursor = (state.atlasCursor - 1 + total) % total;
+    renderAtlasView();
+    return;
+  }
+  if (state.view === 'WORKSHOP') {
+    engine.click('dpad', 'move');
+    state.workshopCursor = state.workshopCursor === 0 ? 1 : 0;
+    renderWorkshopView();
+    return;
+  }
+  if (state.view === 'SOUND_FOLEY') {
+    engine.click('dpad', 'move');
+    state.soundCursor = (state.soundCursor - 1 + 4) % 4;
+    renderSoundView();
+    return;
+  }
+  if (state.view === 'STUDIO_TOOLS') {
+    engine.click('dpad', 'move');
+    state.studioCursor = state.studioCursor === 0 ? 1 : 0;
+    renderStudioView();
+  }
+}
+
+function handleDown() {
+  if (state.view === 'NOW_PLAYING') {
+    engine.click('dpad', 'move');
+    adjustFoleyVolume(-5);
+    showFoleyHud();
+    return;
+  }
+  if (state.view === 'MAIN_MENU') {
+    engine.click('dpad', 'move');
+    state.mainMenuCursor = (state.mainMenuCursor + 1) % MAIN_MENU_ITEMS.length;
+    renderMainMenu();
+    return;
+  }
+  if (state.view === 'LI_ATLAS') {
+    engine.click('dpad', 'move');
+    const total = getAtlasRows().length;
+    state.atlasCursor = (state.atlasCursor + 1) % total;
+    renderAtlasView();
+    return;
+  }
+  if (state.view === 'WORKSHOP') {
+    engine.click('dpad', 'move');
+    state.workshopCursor = state.workshopCursor === 0 ? 1 : 0;
+    renderWorkshopView();
+    return;
+  }
+  if (state.view === 'SOUND_FOLEY') {
+    engine.click('dpad', 'move');
+    state.soundCursor = (state.soundCursor + 1) % 4;
+    renderSoundView();
+    return;
+  }
+  if (state.view === 'STUDIO_TOOLS') {
+    engine.click('dpad', 'move');
+    state.studioCursor = state.studioCursor === 0 ? 1 : 0;
+    renderStudioView();
+  }
+}
+
+function handleLeft() {
+  if (state.view === 'NOW_PLAYING') {
+    engine.click('dpad', 'move');
+    tuneRelativeInFilter(-1);
+    return;
+  }
+  if (state.view === 'LI_ATLAS') {
+    engine.click('dpad', 'move');
+    state.atlasTabIdx = (state.atlasTabIdx - 1 + ATLAS_TABS.length) % ATLAS_TABS.length;
+    state.atlasCursor = 0;
+    state.atlasScrollTop = 0;
+    renderAtlasView();
+    return;
+  }
+  if (state.view === 'WORKSHOP') {
+    engine.click('dpad', 'toggle');
+    if (state.workshopCursor === 0) applyChassisByIndex(state.chassisIdx - 1);
+    else applyScreenByIndex(state.screenIdx - 1);
+    renderWorkshopView();
+    return;
+  }
+  if (state.view === 'SOUND_FOLEY') {
+    engine.click('dpad', 'toggle');
+    if (state.soundCursor === 0) toggleFoleyBus();
+    else if (state.soundCursor === 1) adjustFoleyVolume(-5);
+    else if (state.soundCursor === 2) toggleLockSeed();
+    else if (state.soundCursor === 3) togglePixelGrid();
+    renderSoundView();
+    return;
+  }
+  if (state.view === 'STUDIO_TOOLS' && state.studioCursor === 0) {
+    engine.click('dpad', 'toggle');
+    toggleRecView();
+    renderStudioView();
+  }
+}
+
+function handleRight() {
+  if (state.view === 'NOW_PLAYING') {
+    engine.click('dpad', 'move');
+    tuneRelativeInFilter(+1);
+    return;
+  }
+  if (state.view === 'LI_ATLAS') {
+    engine.click('dpad', 'move');
+    state.atlasTabIdx = (state.atlasTabIdx + 1) % ATLAS_TABS.length;
+    state.atlasCursor = 0;
+    state.atlasScrollTop = 0;
+    renderAtlasView();
+    return;
+  }
+  if (state.view === 'WORKSHOP') {
+    engine.click('dpad', 'toggle');
+    if (state.workshopCursor === 0) applyChassisByIndex(state.chassisIdx + 1);
+    else applyScreenByIndex(state.screenIdx + 1);
+    renderWorkshopView();
+    return;
+  }
+  if (state.view === 'SOUND_FOLEY') {
+    engine.click('dpad', 'toggle');
+    if (state.soundCursor === 0) toggleFoleyBus();
+    else if (state.soundCursor === 1) adjustFoleyVolume(+5);
+    else if (state.soundCursor === 2) toggleLockSeed();
+    else if (state.soundCursor === 3) togglePixelGrid();
+    renderSoundView();
+    return;
+  }
+  if (state.view === 'STUDIO_TOOLS' && state.studioCursor === 0) {
+    engine.click('dpad', 'toggle');
+    toggleRecView();
+    renderStudioView();
+  }
+}
+
+function handleConfirmA() {
+  if (state.view === 'NOW_PLAYING') {
+    engine.click('a', 'confirm');
+    if (!finishTypewriterImmediately()) {
+      setView('MAIN_MENU');
+    }
+    return;
+  }
+
+  if (state.view === 'MAIN_MENU') {
+    engine.click('a', 'confirm');
+    const target = MAIN_MENU_ITEMS[state.mainMenuCursor].id;
+    if (target === 'LI_ATLAS') {
+      state.atlasTabIdx = state.activeFilterTabIdx;
+      // Highlight currently playing station if visible in tab, else top Random row
+      const rows = getAtlasRows();
+      const currId = getCurrentStation().id;
+      const foundIdx = rows.findIndex((r) => !r.isRandom && r.id === currId);
+      state.atlasCursor = foundIdx >= 0 ? foundIdx : 0;
+      state.atlasScrollTop = Math.max(0, state.atlasCursor - 2);
+    }
+    setView(target);
+    return;
+  }
+
+  if (state.view === 'LI_ATLAS') {
+    const rows = getAtlasRows();
+    const chosen = rows[state.atlasCursor];
+    state.activeFilterTabIdx = state.atlasTabIdx;
+
+    if (!chosen || chosen.isRandom) {
+      engine.click('a', 'roll');
+      let pool = getFilteredStationsForTab(state.atlasTabIdx).filter((s) => !state.visitedIds.has(s.id));
+      if (pool.length === 0) {
+        pool = STATIONS.filter((s) => !state.visitedIds.has(s.id));
+      }
+      if (pool.length === 0) {
+        state.visitedIds.clear();
+        writeJson(LS_VISITED, []);
+        pool = STATIONS;
+      }
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      setView('NOW_PLAYING');
+      selectStation(pick.index, true, true);
+      showLcdToast(`★ DISCOVERED: ${pick.name.toUpperCase()}`);
+      return;
+    }
+
+    engine.click('a', 'confirm');
+    setView('NOW_PLAYING');
+    selectStation(chosen.index, true, true);
+    return;
+  }
+
+  if (state.view === 'WORKSHOP') {
+    engine.click('a', 'toggle');
+    if (state.workshopCursor === 0) applyChassisByIndex(state.chassisIdx + 1);
+    else applyScreenByIndex(state.screenIdx + 1);
+    renderWorkshopView();
+    return;
+  }
+
+  if (state.view === 'SOUND_FOLEY') {
+    engine.click('a', 'toggle');
+    if (state.soundCursor === 0) toggleFoleyBus();
+    else if (state.soundCursor === 1) adjustFoleyVolume(+10);
+    else if (state.soundCursor === 2) toggleLockSeed();
+    else if (state.soundCursor === 3) togglePixelGrid();
+    renderSoundView();
+    return;
+  }
+
+  if (state.view === 'STUDIO_TOOLS') {
+    engine.click('a', 'confirm');
+    if (state.studioCursor === 0) {
+      toggleRecView();
+      renderStudioView();
+      if (state.recView) {
+        setView('NOW_PLAYING');
+      }
+    } else {
+      runExportWav();
     }
   }
-
-  els.atlasList.innerHTML = '';
-  els.atlasList.appendChild(frag);
 }
 
-function openAtlasDrawer() {
-  closeWorkshopDrawer();
-  renderCategoryPills();
-  renderAtlasList();
-  els.atlasBackdrop.hidden = false;
-  els.atlasDrawer.hidden = false;
-  requestAnimationFrame(() => {
-    els.atlasBackdrop.classList.add('open');
-    els.atlasDrawer.classList.add('open');
-  });
-}
-
-function closeAtlasDrawer() {
-  els.atlasBackdrop.classList.remove('open');
-  els.atlasDrawer.classList.remove('open');
-  setTimeout(() => {
-    els.atlasBackdrop.hidden = true;
-    els.atlasDrawer.hidden = true;
-  }, 210);
-}
-
-// =========================================================================
-// WORKSHOP DRAWER (12 CHASSIS + 12 SCREEN PALETTES)
-// =========================================================================
-function renderWorkshopGrid() {
-  const isChassis = state.workshopTab === 'chassis';
-  const items = isChassis ? CHASSIS_THEMES : SCREEN_PALETTES;
-  const activeId = isChassis ? state.chassisId : state.screenId;
-
-  els.tabChassis.classList.toggle('active', isChassis);
-  els.tabScreen.classList.toggle('active', !isChassis);
-
-  const frag = document.createDocumentFragment();
-  for (const item of items) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `theme-card${item.id === activeId ? ' is-selected' : ''}`;
-    btn.dataset.themeId = item.id;
-    btn.innerHTML = `
-      <span class="theme-swatches">
-        <i style="background:${item.swatch[0]}"></i>
-        <i style="background:${item.swatch[1]}"></i>
-        <i style="background:${item.swatch[2]}"></i>
-      </span>
-      <span class="theme-name">${item.name}</span>
-    `;
-    frag.appendChild(btn);
+function handleBackB() {
+  if (state.view === 'NOW_PLAYING') {
+    engine.click('b', 'back');
+    if (state.recView) {
+      toggleRecView();
+      showLcdToast('REC VIEW: OFF');
+    }
+    return;
   }
-  els.workshopGrid.innerHTML = '';
-  els.workshopGrid.appendChild(frag);
+  engine.click('b', 'back');
+  if (state.view === 'MAIN_MENU') {
+    setView('NOW_PLAYING');
+  } else {
+    setView('MAIN_MENU');
+  }
 }
 
-function openWorkshopDrawer() {
-  closeAtlasDrawer();
-  renderWorkshopGrid();
-  els.workshopBackdrop.hidden = false;
-  els.workshopDrawer.hidden = false;
-  requestAnimationFrame(() => {
-    els.workshopBackdrop.classList.add('open');
-    els.workshopDrawer.classList.add('open');
-  });
+function handleMenuToggle() {
+  if (state.view === 'NOW_PLAYING') {
+    engine.click('menu', 'menu');
+    setView('MAIN_MENU');
+  } else {
+    engine.click('menu', 'back');
+    setView('NOW_PLAYING');
+  }
 }
 
-function closeWorkshopDrawer() {
-  els.workshopBackdrop.classList.remove('open');
-  els.workshopDrawer.classList.remove('open');
-  setTimeout(() => {
-    els.workshopBackdrop.hidden = true;
-    els.workshopDrawer.hidden = true;
-  }, 210);
-}
-
-// =========================================================================
-// EVENT HANDLERS
-// =========================================================================
-els.btnPlay.addEventListener('click', () => {
-  engine.click('press');
+function handlePlayPause() {
+  engine.click('a', 'toggle');
   const station = getCurrentStation();
   const seed = getActiveSeed(station);
   engine.togglePlay(station, seed);
   updateTransportUI();
-});
-
-els.btnPrev.addEventListener('click', () => {
-  engine.click('press');
-  selectStation(state.stationIndex - 1, true, false);
-});
-
-els.btnNext.addEventListener('click', () => {
-  engine.click('press');
-  selectStation(state.stationIndex + 1, true, false);
-});
-
-els.btnReroll.addEventListener('click', () => {
-  engine.click('roll');
-  const station = getCurrentStation();
-  const current = getActiveSeed(station);
-  const nextSeed = current + 1;
-  state.sessionSeeds.set(station.id, nextSeed);
-  updateLockButtonUI(station, nextSeed);
-
-  if (engine.isPlaying) {
-    engine.loadAndPlay(station, nextSeed, true);
-  } else {
-    const meta = engine.previewMetadata(station, nextSeed);
-    els.statusBpm.textContent = `${meta.bpm} BPM`;
-    els.statusKey.textContent = meta.keyName;
-  }
-  showToast(`Seed rolled → ${formatSeedCode(nextSeed)}`);
-});
-
-els.btnLockSeed.addEventListener('click', () => {
-  engine.click('toggle');
-  const station = getCurrentStation();
-  const seed = getActiveSeed(station);
-  if (state.lockedSeeds[station.id] === seed) {
-    delete state.lockedSeeds[station.id];
-    showToast(`Seed unlocked for ${station.name}`);
-  } else {
-    state.lockedSeeds[station.id] = seed;
-    showToast(`Locked ${formatSeedCode(seed)} for ${station.name}`);
-  }
-  writeJson(LS_LOCKED_SEEDS, state.lockedSeeds);
-  updateLockButtonUI(station, seed);
-});
-
-// Foley physical toggle switch & volume slider
-function syncFoleyUI() {
-  els.btnFoleyToggle.setAttribute('aria-checked', String(state.foleyEnabled));
-  els.btnFoleyToggle.classList.toggle('is-on', state.foleyEnabled);
-  const pct = Math.round(state.foleyVolume * 100);
-  els.foleySlider.value = String(pct);
-  els.foleyVolPct.textContent = `${pct}%`;
-  els.foleySlider.disabled = !state.foleyEnabled;
 }
 
-els.btnFoleyToggle.addEventListener('click', () => {
-  engine.click('toggle');
-  state.foleyEnabled = !state.foleyEnabled;
-  localStorage.setItem(LS_FOLEY_ON, String(state.foleyEnabled));
-  engine.setFoleyEnabled(state.foleyEnabled);
-  syncFoleyUI();
-});
+function handleReroll() {
+  engine.click('roll', 'roll');
+  rerollCurrentSeed();
+}
 
-els.foleySlider.addEventListener('input', (e) => {
-  const pct = Number(e.target.value);
-  state.foleyVolume = pct / 100;
-  els.foleyVolPct.textContent = `${pct}%`;
-  localStorage.setItem(LS_FOLEY_VOL, String(pct));
-  engine.setFoleyVolume(state.foleyVolume);
-});
+// =========================================================================
+// PHYSICAL BUTTON BINDER WITH HOLD-TO-SCROLL ACCELERATION
+// =========================================================================
+function bindHardwareButton(el, onTrigger, { repeatable = false } = {}) {
+  let holdDelayTimer = null;
+  let repeatTimer = null;
+  let repeatCount = 0;
+  let isDown = false;
 
-// REC VIEW clean recording toggle
-els.btnRecView.addEventListener('click', () => {
-  engine.click('soft');
-  state.recView = !state.recView;
-  els.shell.classList.toggle('rec-view', state.recView);
-  els.btnRecView.setAttribute('aria-pressed', String(state.recView));
-  if (state.recView) {
-    closeAtlasDrawer();
-    closeWorkshopDrawer();
-  }
-});
+  const stopHold = () => {
+    isDown = false;
+    el.classList.remove('is-pressed');
+    if (holdDelayTimer) {
+      clearTimeout(holdDelayTimer);
+      holdDelayTimer = null;
+    }
+    if (repeatTimer) {
+      clearTimeout(repeatTimer);
+      repeatTimer = null;
+    }
+    repeatCount = 0;
+  };
 
-// Tap RPG dialogue box to finish typewriter immediately
-els.rpgDialogue.addEventListener('click', finishTypewriterImmediately);
+  const scheduleNextRepeat = () => {
+    if (!isDown) return;
+    repeatCount++;
+    // Smooth 3-tier hold-to-scroll acceleration for flying through 298 towns!
+    const nextInterval = repeatCount < 5 ? 125 : repeatCount < 14 ? 65 : 34;
+    repeatTimer = setTimeout(() => {
+      if (!isDown) return;
+      onTrigger();
+      scheduleNextRepeat();
+    }, nextInterval);
+  };
 
-// Export 30s Broadcast WAV
-els.btnExportWav.addEventListener('click', async () => {
-  if (state.isExporting) return;
-  engine.click('press');
-  state.isExporting = true;
-  els.btnExportWav.disabled = true;
-  els.exportWavLabel.textContent = 'RENDERING...';
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (el.setPointerCapture) {
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture edge cases
+      }
+    }
+    stopHold();
+    isDown = true;
+    el.classList.add('is-pressed');
+    onTrigger();
 
-  try {
-    const station = getCurrentStation();
-    const seed = getActiveSeed(station);
-    const { filename } = await export30sWav(station, seed, state.foleyEnabled, state.foleyVolume);
-    showToast(`Saved ${filename}`);
-  } catch (err) {
-    console.error('WAV export failed:', err);
-    showToast('WAV export error — try again');
-  } finally {
-    state.isExporting = false;
-    els.btnExportWav.disabled = false;
-    els.exportWavLabel.textContent = '⬇ 30s WAV';
-  }
-});
-
-// Atlas Drawer events
-els.btnOpenAtlas.addEventListener('click', () => {
-  engine.click('press');
-  openAtlasDrawer();
-});
-els.btnCloseAtlas.addEventListener('click', () => {
-  engine.click('soft');
-  closeAtlasDrawer();
-});
-els.atlasBackdrop.addEventListener('click', closeAtlasDrawer);
-
-els.atlasSearch.addEventListener('input', (e) => {
-  state.atlasSearch = e.target.value;
-  els.btnClearSearch.hidden = state.atlasSearch.length === 0;
-  renderAtlasList();
-});
-
-els.btnClearSearch.addEventListener('click', () => {
-  engine.click('soft');
-  state.atlasSearch = '';
-  els.atlasSearch.value = '';
-  els.btnClearSearch.hidden = true;
-  renderAtlasList();
-  els.atlasSearch.focus();
-});
-
-els.atlasCategoryPills.addEventListener('click', (e) => {
-  const btn = e.target.closest('.cat-pill');
-  if (!btn) return;
-  engine.click('soft');
-  state.atlasCategory = btn.dataset.category;
-  renderCategoryPills();
-  renderAtlasList();
-});
-
-els.atlasCountyToggle.addEventListener('click', (e) => {
-  const btn = e.target.closest('.county-btn');
-  if (!btn) return;
-  engine.click('soft');
-  state.atlasCounty = btn.dataset.county;
-  els.atlasCountyToggle.querySelectorAll('.county-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.county === state.atlasCounty);
+    if (repeatable) {
+      holdDelayTimer = setTimeout(() => {
+        if (!isDown) return;
+        onTrigger();
+        scheduleNextRepeat();
+      }, 280);
+    }
   });
-  renderAtlasList();
-});
 
-els.atlasList.addEventListener('click', (e) => {
-  const row = e.target.closest('.atlas-row');
-  if (!row) return;
-  engine.click('press');
-  const idx = Number(row.dataset.index);
-  selectStation(idx, true, true);
-  closeAtlasDrawer();
-});
+  el.addEventListener('pointerup', stopHold);
+  el.addEventListener('pointercancel', stopHold);
+  el.addEventListener('lostpointercapture', stopHold);
 
-els.btnRandomUnexplored.addEventListener('click', () => {
-  engine.click('roll');
-  // Prefer unexplored stations matching current filters; fallback to all unexplored; fallback to any
-  let pool = getFilteredStations().filter((s) => !state.visitedIds.has(s.id));
-  if (pool.length === 0) {
-    pool = STATIONS.filter((s) => !state.visitedIds.has(s.id));
-  }
-  if (pool.length === 0) {
-    // All 298 explored! Reset exploration log and pick a fresh station
-    state.visitedIds.clear();
-    writeJson(LS_VISITED, []);
-    pool = STATIONS;
-    showToast('All 298 explored! Atlas reset.');
-  }
-  const pick = pool[Math.floor(Math.random() * pool.length)];
-  selectStation(pick.index, true, true);
-  closeAtlasDrawer();
-  showToast(`Discovered: ${pick.name}`);
-});
-
-// Workshop Drawer events
-els.btnOpenWorkshop.addEventListener('click', () => {
-  engine.click('press');
-  openWorkshopDrawer();
-});
-els.btnCloseWorkshop.addEventListener('click', () => {
-  engine.click('soft');
-  closeWorkshopDrawer();
-});
-els.workshopBackdrop.addEventListener('click', closeWorkshopDrawer);
-
-els.tabChassis.addEventListener('click', () => {
-  engine.click('soft');
-  state.workshopTab = 'chassis';
-  renderWorkshopGrid();
-});
-els.tabScreen.addEventListener('click', () => {
-  engine.click('soft');
-  state.workshopTab = 'screen';
-  renderWorkshopGrid();
-});
-
-els.workshopGrid.addEventListener('click', (e) => {
-  const card = e.target.closest('.theme-card');
-  if (!card) return;
-  engine.click('toggle');
-  const id = card.dataset.themeId;
-  if (state.workshopTab === 'chassis') {
-    applyChassisTheme(id);
-  } else {
-    applyScreenPalette(id);
-  }
-  renderWorkshopGrid();
-});
-
-// Tap 1-Bit Sprite Viewport to toggle Pixel Grid / LCD Scanline overlay
-function syncPixelGridUI() {
-  els.spriteViewport.classList.toggle('pixel-grid-on', state.pixelGridOn);
-  els.spriteViewport.setAttribute('aria-pressed', String(state.pixelGridOn));
+  // Accessible click fallback for assistive tech / synthetic keyboard click()
+  el.addEventListener('click', (e) => {
+    if (e.detail === 0) {
+      el.classList.add('is-pressed');
+      onTrigger();
+      setTimeout(() => el.classList.remove('is-pressed'), 110);
+    }
+  });
 }
 
-function togglePixelGrid() {
-  engine.click('soft');
-  state.pixelGridOn = !state.pixelGridOn;
-  localStorage.setItem(LS_PIXEL_GRID, String(state.pixelGridOn));
-  syncPixelGridUI();
-  showToast(`LCD Pixel Grid: ${state.pixelGridOn ? 'ON' : 'OFF'}`);
-}
+bindHardwareButton(els.btnUp, handleUp, { repeatable: true });
+bindHardwareButton(els.btnDown, handleDown, { repeatable: true });
+bindHardwareButton(els.btnLeft, handleLeft, { repeatable: true });
+bindHardwareButton(els.btnRight, handleRight, { repeatable: true });
+bindHardwareButton(els.btnA, handleConfirmA);
+bindHardwareButton(els.btnB, handleBackB);
+bindHardwareButton(els.btnMenu, handleMenuToggle);
+bindHardwareButton(els.btnPlay, handlePlayPause);
+bindHardwareButton(els.btnReroll, handleReroll);
 
-els.spriteViewport.addEventListener('click', togglePixelGrid);
-els.spriteViewport.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    togglePixelGrid();
-  }
-});
+// Keyboard mirroring (visibly depresses physical buttons on desktop recordings!)
+const KEY_MAP = {
+  ArrowUp: { el: els.btnUp, fn: handleUp },
+  KeyW: { el: els.btnUp, fn: handleUp },
+  ArrowDown: { el: els.btnDown, fn: handleDown },
+  KeyS: { el: els.btnDown, fn: handleDown },
+  ArrowLeft: { el: els.btnLeft, fn: handleLeft },
+  KeyA: { el: els.btnLeft, fn: handleLeft },
+  ArrowRight: { el: els.btnRight, fn: handleRight },
+  KeyD: { el: els.btnRight, fn: handleRight },
+  Enter: { el: els.btnA, fn: handleConfirmA },
+  KeyZ: { el: els.btnA, fn: handleConfirmA },
+  Escape: { el: els.btnB, fn: handleBackB },
+  Backspace: { el: els.btnB, fn: handleBackB },
+  KeyX: { el: els.btnB, fn: handleBackB },
+  KeyM: { el: els.btnMenu, fn: handleMenuToggle },
+  Space: { el: els.btnPlay, fn: handlePlayPause },
+  KeyR: { el: els.btnReroll, fn: handleReroll },
+};
 
-// Keyboard shortcuts for desktop creator auditioning
 window.addEventListener('keydown', (e) => {
-  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-  if (e.code === 'Space') {
-    e.preventDefault();
-    els.btnPlay.click();
-  } else if (e.code === 'ArrowRight') {
-    els.btnNext.click();
-  } else if (e.code === 'ArrowLeft') {
-    els.btnPrev.click();
-  } else if (e.key.toLowerCase() === 'r') {
-    els.btnReroll.click();
-  }
+  const binding = KEY_MAP[e.code];
+  if (!binding) return;
+  e.preventDefault();
+  binding.el.classList.add('is-pressed');
+  binding.fn();
+});
+
+window.addEventListener('keyup', (e) => {
+  const binding = KEY_MAP[e.code];
+  if (!binding) return;
+  binding.el.classList.remove('is-pressed');
 });
 
 // =========================================================================
@@ -839,11 +1242,11 @@ function tick(now) {
 // =========================================================================
 // BOOTSTRAP & PWA SERVICE WORKER REGISTRATION
 // =========================================================================
-applyChassisTheme(state.chassisId);
-applyScreenPalette(state.screenId);
-syncFoleyUI();
-syncPixelGridUI();
+applyChassisByIndex(state.chassisIdx);
+applyScreenByIndex(state.screenIdx);
+els.spriteViewport.classList.toggle('pixel-grid-on', state.pixelGridOn);
 selectStation(state.stationIndex, false, false);
+setView('NOW_PLAYING');
 requestAnimationFrame(tick);
 
 if ('serviceWorker' in navigator) {
