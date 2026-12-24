@@ -657,6 +657,7 @@ export function buildChassisVars(theme) {
     '--accent-2': theme.ledColor,
     '--screw-color': mixHex(theme.chassisBg, theme.chassisText, 0.32),
     '--grille-slot': mixHex(theme.chassisBg, '#000000', 0.72),
+    '--led-color': theme.ledColor,
     '--led-power': theme.ledColor,
     '--led-beat': theme.screenAccent,
   };

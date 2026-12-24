@@ -21,8 +21,13 @@
 </head>
 <body>
   <main class="studio-stage" id="studio-stage">
-    <!-- Strict 9:16 Vertical Handheld Hardware Shell -->
-    <section class="handheld-shell" id="handheld-shell" aria-label="LI-16 Long Island Town Deck Pocket Synthesizer">
+    <!-- Strict 9:16 Vertical Handheld Hardware Shell (Always Boots Powered OFF) -->
+    <section
+      class="handheld-shell"
+      id="handheld-shell"
+      data-power="off"
+      aria-label="LI-16 Long Island Town Deck Pocket Synthesizer"
+    >
       <div class="chassis-grain" aria-hidden="true"></div>
       <div class="atomic-internals" aria-hidden="true"></div>
 
@@ -48,9 +53,24 @@
 
       <!-- Safe Interactive Deck Area (Left 85%, Upper 78% — 100% Clear of TikTok Overlays) -->
       <div class="safe-deck">
-        <!-- Top Hardware Header Strip -->
+        <!-- Top Hardware Header Strip with Dedicated Physical PWR Button -->
         <header class="deck-header">
           <div class="deck-brand">
+            <button
+              type="button"
+              class="pwr-switch-btn"
+              id="btn-power"
+              aria-pressed="false"
+              aria-label="Power Switch"
+              title="Power On / Off (P)"
+            >
+              <span class="pwr-switch-well">
+                <span class="pwr-switch-cap">
+                  <span class="pwr-glyph" aria-hidden="true">⏻</span>
+                  <span>PWR</span>
+                </span>
+              </span>
+            </button>
             <span class="led-group" aria-hidden="true">
               <span class="led led-power" id="led-power" title="Power"></span>
               <span class="led led-beat" id="led-beat" title="Beat Sync"></span>
@@ -60,7 +80,7 @@
 
           <div class="rec-badge" id="rec-badge" aria-live="polite">
             <span class="rec-dot" aria-hidden="true"></span>
-            <span id="rec-badge-text">OS v2.0</span>
+            <span id="rec-badge-text">OFF</span>
           </div>
         </header>
 
@@ -71,14 +91,25 @@
         <div class="screen-bezel">
           <div class="bezel-caption">
             <span>LONG ISLAND ATLAS OS</span>
-            <span id="bezel-section-readout">READY • 16 BARS</span>
+            <span id="bezel-section-readout">POWER OFF</span>
           </div>
 
           <div class="lcd-screen" id="lcd-screen" aria-live="polite">
             <div class="lcd-scanlines" aria-hidden="true"></div>
 
-            <!-- VIEW 1: NOW_PLAYING (Default Screen) -->
-            <div class="lcd-view lcd-now-playing" id="view-now-playing">
+            <!-- Powered-Off Dark Unlit Polarizer Glass Layer -->
+            <div class="lcd-off-glass" id="lcd-off-glass" aria-hidden="true"></div>
+
+            <!-- Horizontal Polarization Flash (Power-On & 150ms Shutoff Collapse) -->
+            <div class="lcd-power-flash" id="lcd-power-flash" aria-hidden="true"></div>
+
+            <!-- VIEW 0: 1-Bit Hardware Boot Sequence (OFF -> BOOTING -> ON) -->
+            <div class="lcd-view lcd-boot-view" id="view-boot" hidden>
+              <canvas id="boot-canvas" width="128" height="96" aria-label="LI-16 startup boot screen"></canvas>
+            </div>
+
+            <!-- VIEW 1: NOW_PLAYING (Default Active Screen After Boot) -->
+            <div class="lcd-view lcd-now-playing" id="view-now-playing" hidden>
               <!-- Top Status Bar -->
               <div class="lcd-status-bar">
                 <div class="status-left">

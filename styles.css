@@ -275,46 +275,124 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 2px 2px 0 10px;
+  padding: 2px 2px 0 8px;
   flex-shrink: 0;
 }
 
 .deck-brand {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Recessed Physical Tactile PWR Hardware Button (Adapts to All 25 Themes) */
+.pwr-switch-btn {
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+  flex-shrink: 0;
+}
+
+.pwr-switch-well {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.52),
+    0 1px 0 var(--chassis-highlight);
+}
+
+.pwr-switch-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, var(--btn-top) 0%, var(--btn-bg) 100%);
+  color: var(--btn-ink);
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 2px 0 var(--btn-shadow);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  transition: transform 0.05s ease, box-shadow 0.05s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.pwr-glyph {
+  font-size: 8.5px;
+  line-height: 1;
+}
+
+.pwr-switch-btn:active .pwr-switch-cap,
+.pwr-switch-btn.is-pressed .pwr-switch-cap {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 0 0 var(--btn-shadow);
+}
+
+.handheld-shell[data-power='on'] .pwr-switch-cap,
+.handheld-shell[data-power='booting'] .pwr-switch-cap {
+  border-color: color-mix(in srgb, var(--led-color, var(--led-power)) 65%, rgba(0, 0, 0, 0.35));
+}
+
+.handheld-shell[data-power='on'] .pwr-glyph,
+.handheld-shell[data-power='booting'] .pwr-glyph {
+  color: var(--led-color, var(--led-power));
+  text-shadow: 0 0 5px var(--led-color, var(--led-power));
 }
 
 .led-group {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .led {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.35);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
-  transition: background 0.12s ease, box-shadow 0.12s ease;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.16), rgba(14, 16, 18, 0.85) 68%);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.8),
+    0 1px 0 var(--chassis-highlight);
+  transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 
-.led-power {
-  background: color-mix(in srgb, var(--led-power) 42%, #222);
+/* Completely extinguished recessed dark lens when Powered OFF */
+.handheld-shell[data-power='off'] .led-power,
+.handheld-shell[data-power='off'] .led-beat {
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.14), rgba(12, 14, 16, 0.9) 70%);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.85),
+    0 1px 0 var(--chassis-highlight);
 }
 
-.led-power.active {
-  background: var(--led-power);
-  box-shadow: 0 0 7px var(--led-power), inset 0 1px 1px rgba(255, 255, 255, 0.7);
+/* Warm illuminated Power LED when BOOTING or ON */
+.handheld-shell[data-power='booting'] .led-power,
+.handheld-shell[data-power='on'] .led-power {
+  background: var(--led-color, var(--led-power));
+  box-shadow:
+    0 0 8px var(--led-color, var(--led-power)),
+    0 0 3px var(--led-color, var(--led-power)),
+    inset 0 1px 1px rgba(255, 255, 255, 0.72);
 }
 
-.led-beat.lit {
+.handheld-shell[data-power='on'] .led-beat.lit {
   background: var(--led-beat);
   box-shadow: 0 0 7px var(--led-beat);
 }
 
-.led-beat.beat-one {
+.handheld-shell[data-power='on'] .led-beat.beat-one {
   background: #fff2c2;
   box-shadow: 0 0 10px var(--led-beat), 0 0 4px #ffffff;
 }
@@ -322,17 +400,18 @@ body {
 .model-stencil {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--chassis-ink);
   line-height: 1;
+  white-space: nowrap;
 }
 
 .model-sub {
   font-weight: 600;
-  font-size: 8.5px;
-  letter-spacing: 0.12em;
+  font-size: 8px;
+  letter-spacing: 0.1em;
   color: var(--chassis-ink-muted);
 }
 
@@ -340,16 +419,17 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 7px;
+  padding: 3px 6px;
   border-radius: 999px;
   border: 1px solid rgba(0, 0, 0, 0.14);
   background: rgba(0, 0, 0, 0.06);
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--chassis-ink-muted);
   transition: opacity 0.2s ease;
+  flex-shrink: 0;
 }
 
 .rec-dot {
@@ -357,7 +437,11 @@ body {
   height: 5px;
   border-radius: 50%;
   background: #c9463e;
-  opacity: 0.35;
+  opacity: 0.25;
+}
+
+.handheld-shell[data-power='on'] .rec-dot {
+  opacity: 0.65;
 }
 
 .handheld-shell.rec-view .rec-badge {
@@ -422,7 +506,125 @@ body {
   flex-direction: column;
   overflow: hidden;
   color: var(--scr-text);
-  transition: background 0.18s ease, border-color 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+/* Powered-OFF Flat Unlit Polarizer Glass Surface (Zero Glow, Zero Content) */
+.handheld-shell[data-power='off'] .lcd-screen {
+  background: #14191b !important;
+  border-color: #20272a !important;
+  box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.72) !important;
+  text-shadow: none !important;
+}
+
+.handheld-shell[data-power='off'] .lcd-scanlines {
+  opacity: 0 !important;
+}
+
+.lcd-off-glass {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      132deg,
+      rgba(255, 255, 255, 0.065) 0%,
+      rgba(255, 255, 255, 0.02) 28%,
+      transparent 44%,
+      transparent 78%,
+      rgba(255, 255, 255, 0.025) 100%
+    ),
+    radial-gradient(circle at 50% 45%, #1c2326 0%, #111618 100%);
+  transition: opacity 0.12s ease;
+}
+
+.handheld-shell[data-power='off'] .lcd-off-glass {
+  opacity: 1;
+}
+
+/* Horizontal LCD Polarization Flash (Power-On 0.0–0.2s & Shutoff Collapse 150ms) */
+.lcd-power-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #101416;
+}
+
+.lcd-power-flash::after {
+  content: '';
+  width: 100%;
+  height: 100%;
+  background: var(--screen-fg);
+  transform: scaleY(0.015);
+  box-shadow: 0 0 18px var(--screen-fg);
+}
+
+.lcd-power-flash.flash-on {
+  animation: lcdPowerOnFlash 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lcd-power-flash.flash-on::after {
+  animation: lcdLineOpen 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lcd-power-flash.flash-off {
+  animation: lcdPowerOffFlash 150ms ease-in forwards;
+}
+
+.lcd-power-flash.flash-off::after {
+  animation: lcdLineCollapse 150ms ease-in forwards;
+}
+
+@keyframes lcdPowerOnFlash {
+  0% { opacity: 1; }
+  75% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+@keyframes lcdLineOpen {
+  0% { transform: scaleY(0.018) scaleX(0.25); opacity: 1; }
+  38% { transform: scaleY(0.03) scaleX(1); opacity: 1; }
+  100% { transform: scaleY(1) scaleX(1); opacity: 0; }
+}
+
+@keyframes lcdPowerOffFlash {
+  0% { opacity: 0.85; background: rgba(16, 20, 22, 0.45); }
+  55% { opacity: 1; background: #14191b; }
+  100% { opacity: 1; background: #14191b; }
+}
+
+@keyframes lcdLineCollapse {
+  0% { transform: scaleY(1) scaleX(1); opacity: 0.55; }
+  48% { transform: scaleY(0.025) scaleX(1); opacity: 1; }
+  88% { transform: scaleY(0.014) scaleX(0.16); opacity: 0.95; }
+  100% { transform: scaleY(0) scaleX(0); opacity: 0; }
+}
+
+/* 1-Bit Boot View Canvas */
+.lcd-boot-view {
+  align-items: center;
+  justify-content: center;
+  background: var(--screen-bg);
+  border-radius: 4px;
+  border: 1px solid var(--scr-border-dim);
+  overflow: hidden;
+}
+
+#boot-canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
 }
 
 .lcd-scanlines {

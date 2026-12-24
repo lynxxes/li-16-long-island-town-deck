@@ -14,6 +14,7 @@ import { TownDeckEngine } from './audio/engine.js';
 import { formatSeedCode } from './audio/prng.js';
 import { export30sWav } from './audio/wav-export.js';
 import { LandmarkSpriteRenderer } from './engine/spriteRenderer.js';
+import { BootScreenRenderer } from './engine/bootScreen.js';
 import { SpectrumVisualizer } from './visuals/visualizer.js';
 
 // =========================================================================
@@ -145,6 +146,10 @@ function writeJson(key, value) {
 // OS STATE MACHINE
 // =========================================================================
 const state = {
+  // Top-Level Hardware Power State: ALWAYS launches strictly 'OFF' ('OFF' | 'BOOTING' | 'ON')
+  powerState: 'OFF',
+  bootStartPerf: 0,
+
   // Active LCD OS View: 'NOW_PLAYING' | 'MAIN_MENU' | 'LI_ATLAS' | 'WORKSHOP' | 'SOUND_FOLEY' | 'STUDIO_TOOLS'
   view: 'NOW_PLAYING',
 
@@ -205,11 +210,15 @@ if (savedLastId && STATION_BY_ID.has(savedLastId)) {
 // =========================================================================
 const els = {
   shell: document.getElementById('handheld-shell'),
+  btnPower: document.getElementById('btn-power'),
   ledPower: document.getElementById('led-power'),
   ledBeat: document.getElementById('led-beat'),
   recBadge: document.getElementById('rec-badge'),
   recBadgeText: document.getElementById('rec-badge-text'),
   bezelReadout: document.getElementById('bezel-section-readout'),
+  powerFlash: document.getElementById('lcd-power-flash'),
+  bootView: document.getElementById('view-boot'),
+  bootCanvas: document.getElementById('boot-canvas'),
 
   // LCD Views
   views: {
@@ -290,10 +299,12 @@ engine.setFoleyEnabled(state.foleyEnabled);
 engine.setFoleyVolume(state.foleyVolume);
 
 const spriteRenderer = new LandmarkSpriteRenderer(els.spriteCanvas);
+const bootScreen = new BootScreenRenderer(els.bootCanvas);
 const spectrumViz = new SpectrumVisualizer(els.vizCanvas);
 
 let beatFlashTimer = null;
 engine.onBeat = ({ beat, bar, section }) => {
+  if (state.powerState !== 'ON') return;
   els.ledBeat.classList.add('lit');
   els.ledBeat.classList.toggle('beat-one', beat === 0);
   if (beatFlashTimer) clearTimeout(beatFlashTimer);
@@ -645,8 +656,9 @@ function applyCurrentTheme() {
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', chassisTheme.chassisBg);
 
-  // Instant zero-flicker 1-bit sprite & spectrum recoloring
+  // Instant zero-flicker 1-bit sprite, boot screen & spectrum recoloring
   spriteRenderer.syncPaletteFromCss();
+  bootScreen.syncPaletteFromCss();
   spectrumViz.setPalette(vizPalette);
   persistThemeState();
 }
@@ -960,9 +972,168 @@ function renderStudioView() {
 }
 
 // =========================================================================
+// TOP-LEVEL HARDWARE POWER STATE MACHINE (OFF -> BOOTING -> ON -> OFF)
+// =========================================================================
+let bootCompleteTimer = null;
+let powerFlashTimer = null;
+let shutoffHideTimer = null;
+
+function hideAllLcdViews() {
+  els.bootView.hidden = true;
+  for (const el of Object.values(els.views)) {
+    el.hidden = true;
+  }
+  els.foleyHud.hidden = true;
+  els.foleyHud.classList.remove('show');
+  els.lcdToast.hidden = true;
+  els.lcdToast.classList.remove('show');
+}
+
+function triggerPowerFlash(className, durationMs) {
+  if (powerFlashTimer) {
+    clearTimeout(powerFlashTimer);
+    powerFlashTimer = null;
+  }
+  els.powerFlash.classList.remove('flash-on', 'flash-off');
+  // Force reflow so rapid power cycles re-trigger CSS keyframe cleanly
+  void els.powerFlash.offsetWidth;
+  els.powerFlash.classList.add(className);
+  powerFlashTimer = setTimeout(() => {
+    els.powerFlash.classList.remove(className);
+    powerFlashTimer = null;
+  }, durationMs);
+}
+
+function clearPowerTimers() {
+  if (bootCompleteTimer) {
+    clearTimeout(bootCompleteTimer);
+    bootCompleteTimer = null;
+  }
+  if (shutoffHideTimer) {
+    clearTimeout(shutoffHideTimer);
+    shutoffHideTimer = null;
+  }
+}
+
+/**
+ * Turning ON (OFF -> BOOTING -> ON):
+ * Runs synchronously inside PWR button's pointerdown/click gesture so iOS Safari
+ * unlocks Web Audio immediately and plays the 16-bit GBA startup chime cleanly.
+ */
+function powerOnSequence() {
+  clearPowerTimers();
+
+  // Synchronously unlock Web Audio on user gesture (critical for iOS Safari PWA)
+  engine.ensureContext();
+  engine.click('power-on');
+
+  // Schedule GBA crystalline Major 9th startup chime at +1.0s (exact sync with diagonal glint!)
+  engine.playBootChime(1.0);
+
+  state.powerState = 'BOOTING';
+  state.bootStartPerf = performance.now();
+
+  els.shell.dataset.power = 'booting';
+  els.btnPower.setAttribute('aria-pressed', 'true');
+  els.recBadgeText.textContent = 'BOOT';
+  els.bezelReadout.textContent = 'BOOTING...';
+
+  hideAllLcdViews();
+  bootScreen.syncPaletteFromCss();
+  bootScreen.renderFrame(0);
+  els.bootView.hidden = false;
+
+  // 0.0s – 0.2s: Brief horizontal LCD polarization flash
+  triggerPowerFlash('flash-on', 220);
+
+  // 2.2s: Boot completes -> transition cleanly into NOW_PLAYING + Beat-1 soundtrack & foley!
+  bootCompleteTimer = setTimeout(() => {
+    bootCompleteTimer = null;
+    if (state.powerState !== 'BOOTING') return;
+
+    state.powerState = 'ON';
+    els.shell.dataset.power = 'on';
+    els.bootView.hidden = true;
+    els.recBadgeText.textContent = state.recView ? 'REC' : 'OS v2.0';
+
+    setView('NOW_PLAYING');
+    selectStation(state.stationIndex, true, true);
+  }, 2200);
+}
+
+/**
+ * Clean Power-Down Reset (ON / BOOTING -> OFF):
+ * Disposes all Web Audio oscillators, foley noise/LFOs, and delay buffers immediately,
+ * plays mechanical power-off click, runs 150ms horizontal LCD collapse, extinguishes LEDs.
+ */
+function powerOffSequence() {
+  clearPowerTimers();
+  if (typewriterTimer) {
+    clearInterval(typewriterTimer);
+    typewriterTimer = null;
+  }
+
+  engine.powerOff();
+  engine.click('power-off');
+
+  state.powerState = 'OFF';
+  state.view = 'NOW_PLAYING';
+  els.shell.dataset.power = 'shutting-down';
+  els.btnPower.setAttribute('aria-pressed', 'false');
+  els.btnMenu.classList.remove('is-active');
+  els.btnPlay.classList.remove('is-playing');
+  els.playIcon.textContent = '▶';
+  els.playLabel.textContent = 'PLAY';
+  els.ledPower.classList.remove('active');
+  els.ledBeat.classList.remove('lit', 'beat-one');
+  els.bezelReadout.textContent = 'POWER OFF';
+  els.recBadgeText.textContent = 'OFF';
+
+  // Quick 150ms horizontal LCD shutoff collapse before resting in dark unlit glass state
+  triggerPowerFlash('flash-off', 165);
+
+  shutoffHideTimer = setTimeout(() => {
+    shutoffHideTimer = null;
+    if (state.powerState !== 'OFF') return;
+    hideAllLcdViews();
+    els.shell.dataset.power = 'off';
+  }, 150);
+}
+
+function handlePowerToggle() {
+  if (state.powerState === 'OFF') {
+    powerOnSequence();
+  } else {
+    powerOffSequence();
+  }
+}
+
+function enterStrictOffState() {
+  clearPowerTimers();
+  state.powerState = 'OFF';
+  els.shell.dataset.power = 'off';
+  els.btnPower.setAttribute('aria-pressed', 'false');
+  els.btnMenu.classList.remove('is-active');
+  els.btnPlay.classList.remove('is-playing');
+  els.playIcon.textContent = '▶';
+  els.playLabel.textContent = 'PLAY';
+  els.ledPower.classList.remove('active');
+  els.ledBeat.classList.remove('lit', 'beat-one');
+  els.bezelReadout.textContent = 'POWER OFF';
+  els.recBadgeText.textContent = 'OFF';
+  hideAllLcdViews();
+}
+
+// =========================================================================
 // HARDWARE INPUT ROUTER (D-PAD, A, B, MENU, PLAY, RE-ROLL)
+// While powerState !== 'ON': buttons remain mechanically clickable (sound + travel)
+// but do NOTHING on the LCD.
 // =========================================================================
 function handleUp() {
+  if (state.powerState !== 'ON') {
+    engine.click('dpad');
+    return;
+  }
   if (state.view === 'NOW_PLAYING') {
     engine.click('dpad', 'move');
     adjustFoleyVolume(+5);
@@ -1002,6 +1173,10 @@ function handleUp() {
 }
 
 function handleDown() {
+  if (state.powerState !== 'ON') {
+    engine.click('dpad');
+    return;
+  }
   if (state.view === 'NOW_PLAYING') {
     engine.click('dpad', 'move');
     adjustFoleyVolume(-5);
@@ -1041,6 +1216,10 @@ function handleDown() {
 }
 
 function handleLeft() {
+  if (state.powerState !== 'ON') {
+    engine.click('dpad');
+    return;
+  }
   if (state.view === 'NOW_PLAYING') {
     engine.click('dpad', 'move');
     tuneRelativeInFilter(-1);
@@ -1087,6 +1266,10 @@ function handleLeft() {
 }
 
 function handleRight() {
+  if (state.powerState !== 'ON') {
+    engine.click('dpad');
+    return;
+  }
   if (state.view === 'NOW_PLAYING') {
     engine.click('dpad', 'move');
     tuneRelativeInFilter(+1);
@@ -1133,6 +1316,10 @@ function handleRight() {
 }
 
 function handleConfirmA() {
+  if (state.powerState !== 'ON') {
+    engine.click('a');
+    return;
+  }
   if (state.view === 'NOW_PLAYING') {
     engine.click('a', 'confirm');
     if (!finishTypewriterImmediately()) {
@@ -1228,6 +1415,10 @@ function handleConfirmA() {
 }
 
 function handleBackB() {
+  if (state.powerState !== 'ON') {
+    engine.click('b');
+    return;
+  }
   if (state.view === 'NOW_PLAYING') {
     engine.click('b', 'back');
     if (state.recView) {
@@ -1245,6 +1436,10 @@ function handleBackB() {
 }
 
 function handleMenuToggle() {
+  if (state.powerState !== 'ON') {
+    engine.click('menu');
+    return;
+  }
   if (state.view === 'NOW_PLAYING') {
     engine.click('menu', 'menu');
     setView('MAIN_MENU');
@@ -1255,6 +1450,10 @@ function handleMenuToggle() {
 }
 
 function handlePlayPause() {
+  if (state.powerState !== 'ON') {
+    engine.click('press');
+    return;
+  }
   engine.click('a', 'toggle');
   const station = getCurrentStation();
   const seed = getActiveSeed(station);
@@ -1263,6 +1462,10 @@ function handlePlayPause() {
 }
 
 function handleReroll() {
+  if (state.powerState !== 'ON') {
+    engine.click('roll');
+    return;
+  }
   engine.click('roll', 'roll');
   rerollCurrentSeed();
 }
@@ -1337,6 +1540,7 @@ function bindHardwareButton(el, onTrigger, { repeatable = false } = {}) {
   });
 }
 
+bindHardwareButton(els.btnPower, handlePowerToggle);
 bindHardwareButton(els.btnUp, handleUp, { repeatable: true });
 bindHardwareButton(els.btnDown, handleDown, { repeatable: true });
 bindHardwareButton(els.btnLeft, handleLeft, { repeatable: true });
@@ -1349,6 +1553,7 @@ bindHardwareButton(els.btnReroll, handleReroll);
 
 // Keyboard mirroring (visibly depresses physical buttons on desktop recordings!)
 const KEY_MAP = {
+  KeyP: { el: els.btnPower, fn: handlePowerToggle },
   ArrowUp: { el: els.btnUp, fn: handleUp },
   KeyW: { el: els.btnUp, fn: handleUp },
   ArrowDown: { el: els.btnDown, fn: handleDown },
@@ -1382,26 +1587,30 @@ window.addEventListener('keyup', (e) => {
 });
 
 // =========================================================================
-// 60FPS ANIMATION LOOP (128×64 1-BIT SPRITE VIEWPORT + LIVE 16-BIT SPECTRUM)
+// 60FPS ANIMATION LOOP (BOOT LOGO / 128×64 1-BIT SPRITE + LIVE SPECTRUM)
 // =========================================================================
 let lastFrame = performance.now();
 function tick(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
 
-  spriteRenderer.tick(dt, engine.isPlaying);
-  spectrumViz.render(dt, engine.getAnalyser(), engine.isPlaying);
+  if (state.powerState === 'BOOTING') {
+    const elapsedSec = (now - state.bootStartPerf) / 1000;
+    bootScreen.renderFrame(elapsedSec);
+  } else if (state.powerState === 'ON') {
+    spriteRenderer.tick(dt, engine.isPlaying);
+    spectrumViz.render(dt, engine.getAnalyser(), engine.isPlaying);
+  }
 
   requestAnimationFrame(tick);
 }
 
 // =========================================================================
-// BOOTSTRAP & PWA SERVICE WORKER REGISTRATION
+// BOOTSTRAP — ALWAYS LAUNCHES STRICTLY POWERED OFF (powerState = 'OFF')
 // =========================================================================
 applyCurrentTheme();
 els.spriteViewport.classList.toggle('pixel-grid-on', state.pixelGridOn);
-selectStation(state.stationIndex, false, false);
-setView('NOW_PLAYING');
+enterStrictOffState();
 requestAnimationFrame(tick);
 
 if ('serviceWorker' in navigator) {
