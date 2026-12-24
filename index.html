@@ -6,6 +6,7 @@
   <title>LI-16: Long Island Town Deck</title>
   <meta name="description" content="100% button-driven 16-bit GBA JRPG pocket music synthesizer for 298 locations across Long Island, NY." />
   <meta name="theme-color" content="#e9e2d2" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -45,7 +46,7 @@
         </div>
       </aside>
 
-      <!-- Safe Interactive Deck Area (Left 85%, Top 79.5% — 100% Clear of TikTok Overlays) -->
+      <!-- Safe Interactive Deck Area (Left 85%, Upper 78% — 100% Clear of TikTok Overlays) -->
       <div class="safe-deck">
         <!-- Top Hardware Header Strip -->
         <header class="deck-header">
@@ -92,9 +93,9 @@
                 </div>
               </div>
 
-              <!-- Strict 1-Bit Animated Landmark Sprite Viewport (96×48 Native) -->
+              <!-- Strict 1-Bit Animated Landmark Sprite Viewport (128×64 Native) -->
               <div class="sprite-viewport pixel-grid-on" id="sprite-viewport">
-                <canvas id="sprite-canvas" width="96" height="48" aria-label="1-bit animated Long Island landmark sprite"></canvas>
+                <canvas id="sprite-canvas" width="128" height="64" aria-label="1-bit animated Long Island landmark sprite"></canvas>
                 <div class="sprite-pixel-grid" aria-hidden="true"></div>
                 <div class="biome-overlay-tag" id="status-township">Babylon • TOWN</div>
               </div>
@@ -173,23 +174,23 @@
               </div>
             </div>
 
-            <!-- VIEW 4: WORKSHOP (Live Real-Time Chassis & Screen Preview) -->
+            <!-- VIEW 4: WORKSHOP (25 Unified Themes + Chassis/Screen Overrides) -->
             <div class="lcd-view lcd-workshop-view" id="view-workshop" hidden>
               <div class="os-header-bar">
                 <span class="os-header-title">WORKSHOP</span>
-                <span class="os-header-meta">LIVE PREVIEW</span>
+                <span class="os-header-meta" id="workshop-header-meta">25 PRESETS</span>
               </div>
               <div class="os-command-box os-workshop-box">
-                <ul class="os-menu-list" id="workshop-list"></ul>
+                <ul class="os-workshop-list" id="workshop-list"></ul>
                 <div class="os-workshop-preview">
                   <div class="ws-swatch-row" id="workshop-swatches"></div>
-                  <div class="ws-note">PRESS ◀ / ▶ TO TRANSFORM LIVE</div>
+                  <div class="ws-note" id="workshop-style-note">MATTE • IPS</div>
                 </div>
               </div>
               <div class="lcd-footer-hint">
                 <span>▲ ▼ ROW</span>
                 <span>◀ ▶ CYCLE</span>
-                <span>B BACK</span>
+                <span>A OK • B BACK</span>
               </div>
             </div>
 

@@ -9,7 +9,7 @@
  */
 
 import { BIOMES, STATIONS, STATION_BY_ID } from './data/atlas.js';
-import { CHASSIS_THEMES, SCREEN_PALETTES } from './data/themes.js';
+import { UNIFIED_THEMES, buildChassisVars, buildScreenVars } from './data/themes.js';
 import { TownDeckEngine } from './audio/engine.js';
 import { formatSeedCode } from './audio/prng.js';
 import { export30sWav } from './audio/wav-export.js';
@@ -19,8 +19,9 @@ import { SpectrumVisualizer } from './visuals/visualizer.js';
 // =========================================================================
 // STORAGE KEYS
 // =========================================================================
-const LS_CHASSIS = 'li16_chassis_theme';
-const LS_SCREEN = 'li16_screen_palette';
+const LS_THEME_ID = 'li16_unified_theme_v3';
+const LS_CHASSIS_OVERRIDE = 'li16_chassis_override_v3';
+const LS_SCREEN_OVERRIDE = 'li16_screen_override_v3';
 const LS_LOCKED_SEEDS = 'li16_locked_seeds_v2';
 const LS_VISITED = 'li16_visited_stations_v2';
 const LS_LAST_STATION = 'li16_last_station_id';
@@ -95,7 +96,7 @@ const MAIN_MENU_ITEMS = [
   {
     id: 'WORKSHOP',
     label: 'WORKSHOP',
-    desc: 'Cycle 12 Matte Chassis & 12 Screen Palettes live.',
+    desc: 'Cycle 25 unified hardware & LCD themes (plus mix & match).',
   },
   {
     id: 'SOUND_FOLEY',
@@ -153,8 +154,12 @@ const state = {
   sessionSeeds: new Map(),
   lockedSeeds: readJson(LS_LOCKED_SEEDS, {}),
   visitedIds: new Set(readJson(LS_VISITED, [])),
-  chassisIdx: 0,
-  screenIdx: 0,
+
+  // 25 Unified Theme System (-1 override means SYNCED to unified preset)
+  themeIdx: 0,
+  chassisOverrideIdx: -1,
+  screenOverrideIdx: -1,
+
   foleyEnabled: localStorage.getItem(LS_FOLEY_ON) !== 'false',
   foleyVolume: Number(localStorage.getItem(LS_FOLEY_VOL) || 55) / 100,
   pixelGridOn: localStorage.getItem(LS_PIXEL_GRID) !== 'false',
@@ -166,22 +171,28 @@ const state = {
   atlasTabIdx: 0,
   atlasCursor: 0, // 0 = ★ RANDOM UNEXPLORED, 1..N = filtered stations
   atlasScrollTop: 0,
-  workshopCursor: 0, // 0 = CHASSIS, 1 = SCREEN
+  workshopCursor: 0, // 0 = THEME, 1 = CHASSIS OVERRIDE, 2 = SCREEN OVERRIDE, 3 = RESET TO PRESET
   soundCursor: 0, // 0 = FOLEY ON/OFF, 1 = FOLEY VOL, 2 = LOCK SEED, 3 = PIXEL GRID
   studioCursor: 0, // 0 = REC VIEW, 1 = EXPORT 30s WAV
 };
 
-// Restore persisted settings
-const savedChassisId = localStorage.getItem(LS_CHASSIS);
-if (savedChassisId) {
-  const idx = CHASSIS_THEMES.findIndex((t) => t.id === savedChassisId);
-  if (idx >= 0) state.chassisIdx = idx;
+// Restore persisted unified theme & overrides
+const savedThemeId = localStorage.getItem(LS_THEME_ID);
+if (savedThemeId) {
+  const idx = UNIFIED_THEMES.findIndex((t) => t.id === savedThemeId);
+  if (idx >= 0) state.themeIdx = idx;
 }
 
-const savedScreenId = localStorage.getItem(LS_SCREEN);
-if (savedScreenId) {
-  const idx = SCREEN_PALETTES.findIndex((p) => p.id === savedScreenId);
-  if (idx >= 0) state.screenIdx = idx;
+const savedChassisOverride = localStorage.getItem(LS_CHASSIS_OVERRIDE);
+if (savedChassisOverride) {
+  const idx = UNIFIED_THEMES.findIndex((t) => t.id === savedChassisOverride);
+  if (idx >= 0) state.chassisOverrideIdx = idx;
+}
+
+const savedScreenOverride = localStorage.getItem(LS_SCREEN_OVERRIDE);
+if (savedScreenOverride) {
+  const idx = UNIFIED_THEMES.findIndex((t) => t.id === savedScreenOverride);
+  if (idx >= 0) state.screenOverrideIdx = idx;
 }
 
 const savedLastId = localStorage.getItem(LS_LAST_STATION);
@@ -242,8 +253,10 @@ const els = {
   atlasScrollThumb: document.getElementById('atlas-scroll-thumb'),
 
   // WORKSHOP Elements
+  workshopHeaderMeta: document.getElementById('workshop-header-meta'),
   workshopList: document.getElementById('workshop-list'),
   workshopSwatches: document.getElementById('workshop-swatches'),
+  workshopStyleNote: document.getElementById('workshop-style-note'),
 
   // SOUND_FOLEY & STUDIO_TOOLS Elements
   soundBiomeTag: document.getElementById('sound-biome-tag'),
@@ -578,33 +591,110 @@ async function runExportWav() {
 }
 
 // =========================================================================
-// THEME APPLICATION (LIVE REAL-TIME CHASSIS + SCREEN SWITCHING)
+// 25 UNIFIED THEME ENGINE (LIVE CHASSIS + MATERIAL + SCREEN SHADER SYNC)
 // =========================================================================
-function applyChassisByIndex(idx) {
-  state.chassisIdx = ((idx % CHASSIS_THEMES.length) + CHASSIS_THEMES.length) % CHASSIS_THEMES.length;
-  const theme = CHASSIS_THEMES[state.chassisIdx];
-  localStorage.setItem(LS_CHASSIS, theme.id);
-
-  const root = document.documentElement;
-  for (const [k, v] of Object.entries(theme.vars)) {
-    root.style.setProperty(k, v);
-  }
-  els.shell.classList.toggle('is-atomic', theme.vars['--translucency'] === '1');
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', theme.vars['--chassis-bg']);
+function getEffectiveChassisTheme() {
+  const idx = state.chassisOverrideIdx >= 0 ? state.chassisOverrideIdx : state.themeIdx;
+  return UNIFIED_THEMES[idx] || UNIFIED_THEMES[0];
 }
 
-function applyScreenByIndex(idx) {
-  state.screenIdx = ((idx % SCREEN_PALETTES.length) + SCREEN_PALETTES.length) % SCREEN_PALETTES.length;
-  const pal = SCREEN_PALETTES[state.screenIdx];
-  localStorage.setItem(LS_SCREEN, pal.id);
+function getEffectiveScreenTheme() {
+  const idx = state.screenOverrideIdx >= 0 ? state.screenOverrideIdx : state.themeIdx;
+  return UNIFIED_THEMES[idx] || UNIFIED_THEMES[0];
+}
+
+function persistThemeState() {
+  try {
+    const base = UNIFIED_THEMES[state.themeIdx] || UNIFIED_THEMES[0];
+    localStorage.setItem(LS_THEME_ID, base.id);
+    if (state.chassisOverrideIdx >= 0) {
+      localStorage.setItem(LS_CHASSIS_OVERRIDE, UNIFIED_THEMES[state.chassisOverrideIdx].id);
+    } else {
+      localStorage.removeItem(LS_CHASSIS_OVERRIDE);
+    }
+    if (state.screenOverrideIdx >= 0) {
+      localStorage.setItem(LS_SCREEN_OVERRIDE, UNIFIED_THEMES[state.screenOverrideIdx].id);
+    } else {
+      localStorage.removeItem(LS_SCREEN_OVERRIDE);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function applyCurrentTheme() {
+  const chassisTheme = getEffectiveChassisTheme();
+  const screenTheme = getEffectiveScreenTheme();
 
   const root = document.documentElement;
-  for (const [k, v] of Object.entries(pal.vars)) {
+  const chassisVars = buildChassisVars(chassisTheme);
+  for (const [k, v] of Object.entries(chassisVars)) {
     root.style.setProperty(k, v);
   }
+
+  const { vars: screenVars, canvas: vizPalette } = buildScreenVars(screenTheme);
+  for (const [k, v] of Object.entries(screenVars)) {
+    root.style.setProperty(k, v);
+  }
+
+  // Apply material & display shader hooks to the hardware shell
+  els.shell.dataset.material = chassisTheme.materialStyle || 'matte_grain';
+  els.shell.dataset.screen = screenTheme.screenStyle || 'ips_crisp';
+
+  // Sync iOS/Android browser chrome & full-bleed backdrop color
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', chassisTheme.chassisBg);
+
+  // Instant zero-flicker 1-bit sprite & spectrum recoloring
   spriteRenderer.syncPaletteFromCss();
-  spectrumViz.setPalette(pal.canvas);
+  spectrumViz.setPalette(vizPalette);
+  persistThemeState();
+}
+
+function cycleUnifiedTheme(delta) {
+  const len = UNIFIED_THEMES.length;
+  state.themeIdx = (state.themeIdx + delta + len) % len;
+  applyCurrentTheme();
+}
+
+function cycleChassisOverride(delta) {
+  const len = UNIFIED_THEMES.length;
+  // Cycle: -1 (SYNCED) -> 0 .. 24 -> -1
+  const current = state.chassisOverrideIdx;
+  if (current === -1) {
+    state.chassisOverrideIdx = delta > 0 ? (state.themeIdx + 1) % len : (state.themeIdx - 1 + len) % len;
+  } else {
+    const next = current + delta;
+    if (next < 0 || next >= len) {
+      state.chassisOverrideIdx = -1;
+    } else {
+      state.chassisOverrideIdx = next;
+    }
+  }
+  applyCurrentTheme();
+}
+
+function cycleScreenOverride(delta) {
+  const len = UNIFIED_THEMES.length;
+  const current = state.screenOverrideIdx;
+  if (current === -1) {
+    state.screenOverrideIdx = delta > 0 ? (state.themeIdx + 1) % len : (state.themeIdx - 1 + len) % len;
+  } else {
+    const next = current + delta;
+    if (next < 0 || next >= len) {
+      state.screenOverrideIdx = -1;
+    } else {
+      state.screenOverrideIdx = next;
+    }
+  }
+  applyCurrentTheme();
+}
+
+function resetWorkshopToPreset() {
+  state.chassisOverrideIdx = -1;
+  state.screenOverrideIdx = -1;
+  applyCurrentTheme();
+  showLcdToast('RESET TO PRESET');
 }
 
 // =========================================================================
@@ -721,41 +811,82 @@ function renderAtlasView() {
   els.atlasScrollThumb.style.top = `${topPct}%`;
 }
 
+function formatShaderName(code) {
+  return String(code || '').replace(/_/g, ' ').toUpperCase();
+}
+
 function renderWorkshopView() {
-  const chassis = CHASSIS_THEMES[state.chassisIdx];
-  const screen = SCREEN_PALETTES[state.screenIdx];
+  const baseTheme = UNIFIED_THEMES[state.themeIdx];
+  const effChassis = getEffectiveChassisTheme();
+  const effScreen = getEffectiveScreenTheme();
+  const hasOverride = state.chassisOverrideIdx >= 0 || state.screenOverrideIdx >= 0;
+
+  els.workshopHeaderMeta.textContent = hasOverride ? 'CUSTOM MIX' : baseTheme.index;
+
+  const chassisLabel =
+    state.chassisOverrideIdx >= 0
+      ? `${effChassis.index} ${effChassis.name.toUpperCase()}`
+      : 'SYNCED';
+  const screenLabel =
+    state.screenOverrideIdx >= 0
+      ? `${effScreen.index} ${effScreen.name.toUpperCase()}`
+      : 'SYNCED';
 
   const rows = [
     {
-      label: 'CHASSIS',
-      value: chassis.name,
-      count: `${String(state.chassisIdx + 1).padStart(2, '0')}/${CHASSIS_THEMES.length}`,
+      label: 'THEME',
+      value: `◀ ${baseTheme.index} ${baseTheme.name.toUpperCase()} ▶`,
+      count: baseTheme.index,
+      isReset: false,
     },
     {
-      label: 'SCREEN',
-      value: screen.name,
-      count: `${String(state.screenIdx + 1).padStart(2, '0')}/${SCREEN_PALETTES.length}`,
+      label: 'CHASSIS OVERRIDE',
+      value: `◀ ${chassisLabel} ▶`,
+      count: state.chassisOverrideIdx >= 0 ? 'MIX' : 'AUTO',
+      isReset: false,
+    },
+    {
+      label: 'SCREEN OVERRIDE',
+      value: `◀ ${screenLabel} ▶`,
+      count: state.screenOverrideIdx >= 0 ? 'MIX' : 'AUTO',
+      isReset: false,
+    },
+    {
+      label: 'RESET TO PRESET',
+      value: hasOverride ? '[PRESS A]' : '[SYNCED]',
+      count: '',
+      isReset: true,
     },
   ];
 
   els.workshopList.innerHTML = rows
     .map((r, i) => {
       const active = i === state.workshopCursor;
+      if (r.isReset) {
+        return `<li class="os-workshop-row ws-reset-row${active ? ' is-selected' : ''}">
+          <span class="ws-row-head">
+            <span class="os-cursor">${active ? '▶' : ' '}</span>
+            <span>${r.label}</span>
+          </span>
+          <span class="ws-row-count">${r.value}</span>
+        </li>`;
+      }
       return `<li class="os-workshop-row${active ? ' is-selected' : ''}">
         <div class="ws-row-head">
           <span class="os-cursor">${active ? '▶' : ' '}</span>
           <span class="ws-row-key">${r.label}</span>
           <span class="ws-row-count">${r.count}</span>
         </div>
-        <div class="ws-row-val">◀ ${r.value} ▶</div>
+        <div class="ws-row-val">${r.value}</div>
       </li>`;
     })
     .join('');
 
-  const activeObj = state.workshopCursor === 0 ? chassis : screen;
-  els.workshopSwatches.innerHTML = activeObj.swatch
+  els.workshopSwatches.innerHTML = [effChassis.chassisBg, effChassis.btnABg, effScreen.screenBg, effScreen.screenFg]
     .map((c) => `<span class="ws-swatch" style="background:${c}"></span>`)
     .join('');
+
+  els.workshopStyleNote.textContent = `${formatShaderName(effChassis.materialStyle)} • ${formatShaderName(effScreen.screenStyle)}`;
 }
 
 function renderSoundView() {
@@ -853,7 +984,7 @@ function handleUp() {
   }
   if (state.view === 'WORKSHOP') {
     engine.click('dpad', 'move');
-    state.workshopCursor = state.workshopCursor === 0 ? 1 : 0;
+    state.workshopCursor = (state.workshopCursor - 1 + 4) % 4;
     renderWorkshopView();
     return;
   }
@@ -892,7 +1023,7 @@ function handleDown() {
   }
   if (state.view === 'WORKSHOP') {
     engine.click('dpad', 'move');
-    state.workshopCursor = state.workshopCursor === 0 ? 1 : 0;
+    state.workshopCursor = (state.workshopCursor + 1) % 4;
     renderWorkshopView();
     return;
   }
@@ -924,10 +1055,19 @@ function handleLeft() {
     return;
   }
   if (state.view === 'WORKSHOP') {
-    engine.click('dpad', 'toggle');
-    if (state.workshopCursor === 0) applyChassisByIndex(state.chassisIdx - 1);
-    else applyScreenByIndex(state.screenIdx - 1);
-    renderWorkshopView();
+    if (state.workshopCursor === 0) {
+      engine.click('dpad', 'toggle');
+      cycleUnifiedTheme(-1);
+      renderWorkshopView();
+    } else if (state.workshopCursor === 1) {
+      engine.click('dpad', 'toggle');
+      cycleChassisOverride(-1);
+      renderWorkshopView();
+    } else if (state.workshopCursor === 2) {
+      engine.click('dpad', 'toggle');
+      cycleScreenOverride(-1);
+      renderWorkshopView();
+    }
     return;
   }
   if (state.view === 'SOUND_FOLEY') {
@@ -961,10 +1101,19 @@ function handleRight() {
     return;
   }
   if (state.view === 'WORKSHOP') {
-    engine.click('dpad', 'toggle');
-    if (state.workshopCursor === 0) applyChassisByIndex(state.chassisIdx + 1);
-    else applyScreenByIndex(state.screenIdx + 1);
-    renderWorkshopView();
+    if (state.workshopCursor === 0) {
+      engine.click('dpad', 'toggle');
+      cycleUnifiedTheme(+1);
+      renderWorkshopView();
+    } else if (state.workshopCursor === 1) {
+      engine.click('dpad', 'toggle');
+      cycleChassisOverride(+1);
+      renderWorkshopView();
+    } else if (state.workshopCursor === 2) {
+      engine.click('dpad', 'toggle');
+      cycleScreenOverride(+1);
+      renderWorkshopView();
+    }
     return;
   }
   if (state.view === 'SOUND_FOLEY') {
@@ -997,7 +1146,6 @@ function handleConfirmA() {
     const target = MAIN_MENU_ITEMS[state.mainMenuCursor].id;
     if (target === 'LI_ATLAS') {
       state.atlasTabIdx = state.activeFilterTabIdx;
-      // Highlight currently playing station if visible in tab, else top Random row
       const rows = getAtlasRows();
       const currId = getCurrentStation().id;
       const foundIdx = rows.findIndex((r) => !r.isRandom && r.id === currId);
@@ -1038,9 +1186,19 @@ function handleConfirmA() {
   }
 
   if (state.view === 'WORKSHOP') {
-    engine.click('a', 'toggle');
-    if (state.workshopCursor === 0) applyChassisByIndex(state.chassisIdx + 1);
-    else applyScreenByIndex(state.screenIdx + 1);
+    if (state.workshopCursor === 0) {
+      engine.click('a', 'toggle');
+      cycleUnifiedTheme(+1);
+    } else if (state.workshopCursor === 1) {
+      engine.click('a', 'toggle');
+      cycleChassisOverride(+1);
+    } else if (state.workshopCursor === 2) {
+      engine.click('a', 'toggle');
+      cycleScreenOverride(+1);
+    } else {
+      engine.click('a', 'confirm');
+      resetWorkshopToPreset();
+    }
     renderWorkshopView();
     return;
   }
@@ -1135,7 +1293,6 @@ function bindHardwareButton(el, onTrigger, { repeatable = false } = {}) {
   const scheduleNextRepeat = () => {
     if (!isDown) return;
     repeatCount++;
-    // Smooth 3-tier hold-to-scroll acceleration for flying through 298 towns!
     const nextInterval = repeatCount < 5 ? 125 : repeatCount < 14 ? 65 : 34;
     repeatTimer = setTimeout(() => {
       if (!isDown) return;
@@ -1171,7 +1328,6 @@ function bindHardwareButton(el, onTrigger, { repeatable = false } = {}) {
   el.addEventListener('pointercancel', stopHold);
   el.addEventListener('lostpointercapture', stopHold);
 
-  // Accessible click fallback for assistive tech / synthetic keyboard click()
   el.addEventListener('click', (e) => {
     if (e.detail === 0) {
       el.classList.add('is-pressed');
@@ -1226,7 +1382,7 @@ window.addEventListener('keyup', (e) => {
 });
 
 // =========================================================================
-// 60FPS ANIMATION LOOP (1-BIT SPRITE VIEWPORT + LIVE 16-BIT SPECTRUM)
+// 60FPS ANIMATION LOOP (128×64 1-BIT SPRITE VIEWPORT + LIVE 16-BIT SPECTRUM)
 // =========================================================================
 let lastFrame = performance.now();
 function tick(now) {
@@ -1242,8 +1398,7 @@ function tick(now) {
 // =========================================================================
 // BOOTSTRAP & PWA SERVICE WORKER REGISTRATION
 // =========================================================================
-applyChassisByIndex(state.chassisIdx);
-applyScreenByIndex(state.screenIdx);
+applyCurrentTheme();
 els.spriteViewport.classList.toggle('pixel-grid-on', state.pixelGridOn);
 selectStation(state.stationIndex, false, false);
 setView('NOW_PLAYING');
