@@ -1,4 +1,4 @@
-const CACHE_NAME = 'li16-town-deck-v9';
+const CACHE_NAME = 'li16-town-deck-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -24,6 +24,7 @@ const ASSETS = [
   './audio/engine.js',
   './audio/wav-export.js',
   './engine/spriteRenderer.js',
+  './engine/bootScreen.js',
   './visuals/visualizer.js',
 ];
 

@@ -17,7 +17,7 @@ import {
   triggerLead,
 } from './instruments.js';
 import { startBiomeFoley } from './foley.js';
-import { playMechanicalClick, playUiBlip } from './clicks.js';
+import { playMechanicalClick, playUiBlip, scheduleGbaBootChime } from './clicks.js';
 
 export class TownDeckEngine {
   constructor() {
@@ -35,6 +35,7 @@ export class TownDeckEngine {
     // Session isolation for instant, bleed-free switching
     this.sessionGain = null;
     this.activeVoices = new Set();
+    this.bootVoices = new Set();
     this.schedulerTimer = null;
     this.currentStep = 0;
     this.nextStepTime = 0;
@@ -67,6 +68,61 @@ export class TownDeckEngine {
   uiBlip(kind = 'move') {
     const ctx = this.ensureContext();
     playUiBlip(ctx, kind);
+  }
+
+  playBootChime(delayOffsetSec = 0) {
+    const ctx = this.ensureContext();
+    if (!this.master) {
+      this.master = createGbaMasterChain(ctx, 108, true);
+      this._applyFoleyGain(true);
+    }
+    const now = ctx.currentTime;
+    this.master.masterGain.gain.cancelScheduledValues(now);
+    this.master.masterGain.gain.setValueAtTime(0.88, now);
+    this.master.updateDelayTempo(108);
+    scheduleGbaBootChime(ctx, this.master.musicInput, now + delayOffsetSec, this.bootVoices);
+  }
+
+  /**
+   * Full hardware power-down: fades out and disposes of all oscillators, foley nodes,
+   * boot chime voices, and resets the master delay chain so zero echo/bleed remains.
+   */
+  powerOff() {
+    this.isPlaying = false;
+    this._disposeSession();
+
+    const oldBoot = this.bootVoices;
+    this.bootVoices = new Set();
+    for (const node of oldBoot) {
+      try {
+        if (typeof node.stop === 'function') node.stop();
+      } catch {
+        // Ignore
+      }
+      try {
+        if (typeof node.disconnect === 'function') node.disconnect();
+      } catch {
+        // Ignore
+      }
+    }
+    oldBoot.clear();
+
+    if (this.ctx && this.master) {
+      const oldMaster = this.master;
+      const now = this.ctx.currentTime;
+      try {
+        oldMaster.masterGain.gain.cancelScheduledValues(now);
+        oldMaster.masterGain.gain.setValueAtTime(Math.max(0.0001, oldMaster.masterGain.gain.value), now);
+        oldMaster.masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+      } catch {
+        // Ignore
+      }
+      // Rebuild a clean master bus with empty delay buffers on next power-on
+      this.master = null;
+      setTimeout(() => {
+        oldMaster.dispose();
+      }, 35);
+    }
   }
 
   getAnalyser() {
@@ -150,6 +206,10 @@ export class TownDeckEngine {
     }
 
     this.ensureContext();
+    if (!this.master) {
+      this.master = createGbaMasterChain(this.ctx, this.currentTrack.bpm, true);
+      this._applyFoleyGain(true);
+    }
     this._disposeSession();
 
     this.master.updateDelayTempo(this.currentTrack.bpm);
