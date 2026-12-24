@@ -1,10 +1,13 @@
-const CACHE_NAME = 'li16-town-deck-v6';
+const CACHE_NAME = 'li16-town-deck-v7';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
-  './icon.svg',
+  './favicon.png',
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png',
   './app.js',
   './data/biomes.js',
   './data/nassau.js',
