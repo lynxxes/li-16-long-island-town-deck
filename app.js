@@ -10,7 +10,7 @@
 
 import { BIOMES, STATIONS, STATION_BY_ID } from './data/atlas.js';
 import { UNIFIED_THEMES, buildChassisVars, buildScreenVars } from './data/themes.js';
-import { TownDeckEngine } from './audio/engine.js';
+import { TownDeckEngine } from './engine/audioEngine.js';
 import { formatSeedCode } from './audio/prng.js';
 import { export30sWav } from './audio/wav-export.js';
 import { LandmarkSpriteRenderer } from './engine/spriteRenderer.js';
@@ -242,6 +242,7 @@ const els = {
   spriteCanvas: document.getElementById('sprite-canvas'),
   vizCanvas: document.getElementById('viz-canvas'),
   rpgTownName: document.getElementById('rpg-town-name'),
+  rpgEraTag: document.getElementById('rpg-era-tag'),
   rpgIndexTag: document.getElementById('rpg-index-tag'),
   rpgFlavor: document.getElementById('rpg-flavor'),
   rpgCursor: document.getElementById('rpg-cursor'),
@@ -303,7 +304,7 @@ const bootScreen = new BootScreenRenderer(els.bootCanvas);
 const spectrumViz = new SpectrumVisualizer(els.vizCanvas);
 
 let beatFlashTimer = null;
-engine.onBeat = ({ beat, bar, section }) => {
+engine.onBeat = ({ beat, bar, totalBars = 32, section, meter = '4/4' }) => {
   if (state.powerState !== 'ON') return;
   els.ledBeat.classList.add('lit');
   els.ledBeat.classList.toggle('beat-one', beat === 0);
@@ -312,7 +313,7 @@ engine.onBeat = ({ beat, bar, section }) => {
     els.ledBeat.classList.remove('lit', 'beat-one');
   }, 115);
 
-  els.bezelReadout.textContent = `SEC ${section} • BAR ${String(bar).padStart(2, '0')}/16`;
+  els.bezelReadout.textContent = `${section} • ${String(bar).padStart(2, '0')}/${totalBars} • ${meter}`;
   spriteRenderer.onBeat(beat);
 };
 
@@ -459,7 +460,7 @@ function updateTransportUI() {
   els.playLabel.textContent = playing ? 'PAUSE' : 'PLAY';
   els.ledPower.classList.toggle('active', playing);
   if (!playing) {
-    els.bezelReadout.textContent = 'READY • 16 BARS';
+    els.bezelReadout.textContent = 'READY • 32 BARS';
     els.ledBeat.classList.remove('lit', 'beat-one');
   }
 }
@@ -500,8 +501,9 @@ function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
   // Update 1-Bit Landmark Sprite Viewport
   spriteRenderer.setStation(station, activeBpm);
 
-  // Update RPG Dialogue Box
+  // Update RPG Dialogue Box + Historical Founding Year Badge (EST. YYYY)
   els.rpgTownName.textContent = station.name;
+  els.rpgEraTag.textContent = `EST. ${station.foundedYear || 1850}`;
   els.rpgIndexTag.textContent = `${String(state.stationIndex + 1).padStart(3, '0')}/${STATIONS.length}`;
   startTypewriter(station.description);
 

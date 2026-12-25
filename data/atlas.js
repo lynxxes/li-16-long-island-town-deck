@@ -2,8 +2,8 @@
  * LI-16: Complete Long Island Atlas Aggregator
  *
  * Imports all 4 modular /data/ shards, deduplicates strictly by `id`,
- * assigns each station its Tier-1 or Tier-2 `spriteType`, and precomputes
- * fast search indices for <10ms filtering across 350+ locations.
+ * attaches each station's Town DNA (`foundedYear`, `era`, `trait`, `signatureSfx`),
+ * assigns Tier-1 or Tier-2 `spriteType`, and precomputes fast search indices.
  */
 
 import { BIOMES } from './biomes.js';
@@ -11,6 +11,7 @@ import { NASSAU_TOWNS } from './nassau.js';
 import { SUFFOLK_WEST_TOWNS } from './suffolkWest.js';
 import { SUFFOLK_EAST_TOWNS } from './suffolkEast.js';
 import { LANDMARKS } from './landmarks.js';
+import { resolveTownDna } from './townDna.js';
 import { TIER1_SPRITE_MAP } from '../engine/spriteRenderer.js';
 
 export { BIOMES };
@@ -23,8 +24,6 @@ export const CATEGORIES = [
   { id: 'landmark', label: 'LANDMARKS' },
 ];
 
-// Merge all four shards cleanly starting with Western Suffolk (Babylon Village first),
-// followed by Eastern Suffolk, Nassau County, and the 45-entry Landmarks pack.
 const RAW_STATIONS = [
   ...SUFFOLK_WEST_TOWNS,
   ...SUFFOLK_EAST_TOWNS,
@@ -43,14 +42,16 @@ for (const raw of RAW_STATIONS) {
   const effectiveBpm = Math.max(76, Math.min(138, biomeDef.baseBpm + (raw.bpmOffset || 0)));
   const countyNorm = String(raw.county || 'Suffolk').toUpperCase();
   const spriteType = raw.spriteType || TIER1_SPRITE_MAP[raw.id] || 'modular';
+  const dna = resolveTownDna(raw);
 
   deduped.push({
     ...raw,
+    ...dna,
     index: deduped.length,
     countyUpper: countyNorm,
     bpm: effectiveBpm,
     spriteType,
-    searchText: `${raw.name} ${raw.township} ${raw.county} ${raw.category} ${biomeDef.name} ${biomeDef.shortName} ${raw.description}`.toLowerCase(),
+    searchText: `${raw.name} ${raw.township} ${raw.county} ${raw.category} ${biomeDef.name} ${biomeDef.shortName} est ${dna.foundedYear} ${dna.era} ${dna.trait} ${raw.description}`.toLowerCase(),
   });
 }
 

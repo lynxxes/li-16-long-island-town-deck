@@ -831,6 +831,26 @@ body {
   white-space: nowrap;
 }
 
+.rpg-meta-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.rpg-era-tag {
+  font-family: var(--font-mono);
+  font-size: 7.4px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--scr-bg-deep);
+  background: var(--scr-accent);
+  padding: 1px 4px;
+  border-radius: 2px;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+
 .rpg-index-tag {
   font-family: var(--font-mono);
   font-size: 7.8px;
