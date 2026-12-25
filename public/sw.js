@@ -1,4 +1,4 @@
-const CACHE_NAME = 'li16-town-deck-v10';
+const CACHE_NAME = 'li16-town-deck-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   './icon-512.png',
   './app.js',
   './data/biomes.js',
+  './data/townDna.js',
   './data/nassau.js',
   './data/suffolkWest.js',
   './data/suffolkEast.js',
@@ -23,6 +24,7 @@ const ASSETS = [
   './audio/foley.js',
   './audio/engine.js',
   './audio/wav-export.js',
+  './engine/audioEngine.js',
   './engine/spriteRenderer.js',
   './engine/bootScreen.js',
   './visuals/visualizer.js',
