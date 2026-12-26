@@ -30,6 +30,52 @@ import {
 import { startBiomeFoley, triggerSignatureSfx } from '../audio/foley.js';
 import { playMechanicalClick, playUiBlip, scheduleGbaBootChime } from '../audio/clicks.js';
 
+/**
+ * Builds a valid 1-second 8kHz 16-bit mono silent PCM WAV data URI synchronously at load time.
+ * Used as the universal iOS Safari / standalone PWA fallback to force the AVAudioSession
+ * into 'playback' category so Web Audio plays even when the iPhone hardware mute switch is ON.
+ */
+function buildSilentWavDataUri() {
+  const sampleRate = 8000;
+  const numSamples = sampleRate; // 1.0 second of exact digital silence
+  const dataBytes = numSamples * 2; // 16-bit signed mono PCM (all zeros)
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+
+  const writeAscii = (offset, str) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // Byte rate
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeAscii(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  if (typeof btoa === 'function') {
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    const chunkSize = 0x2000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return `data:audio/wav;base64,${btoa(binary)}`;
+  }
+  return '';
+}
+
+const SILENT_WAV_DATA_URI = typeof window !== 'undefined' ? buildSilentWavDataUri() : '';
+
 export class TownDeckEngine {
   constructor() {
     this.ctx = null;
@@ -43,6 +89,11 @@ export class TownDeckEngine {
     this.foleyVolume = 0.55;
     this.foleyHandle = null;
 
+    // iOS Silent-Mode Playback Session Unlock state
+    this.silentAudio = null;
+    this.iosPlaybackActive = false;
+    this.needsIosReengage = false;
+
     // Session-isolated channel gain buses for instant, click-free, zero-bleed switching
     this.sessionBuses = null;
     this.activeVoices = new Set();
@@ -55,6 +106,156 @@ export class TownDeckEngine {
     this.onTrackLoaded = null;
   }
 
+  _ensureSilentAudioElement() {
+    if (this.silentAudio || typeof document === 'undefined' || !SILENT_WAV_DATA_URI) {
+      return this.silentAudio;
+    }
+    const audio = document.createElement('audio');
+    audio.id = 'li16-ios-playback-unlock';
+    audio.src = SILENT_WAV_DATA_URI;
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.muted = false; // Critical: muted elements do NOT switch iOS AVAudioSession to 'playback'
+    audio.volume = 0.01;
+    audio.playsInline = true;
+    audio.setAttribute('playsinline', '');
+    audio.setAttribute('webkit-playsinline', '');
+    audio.setAttribute('aria-hidden', 'true');
+    audio.style.display = 'none';
+    if (document.body) {
+      document.body.appendChild(audio);
+    }
+    this.silentAudio = audio;
+    return audio;
+  }
+
+  /**
+   * Forces iOS Safari & standalone PWAs into the 'playback' audio session so Web Audio
+   * plays audibly even when the iPhone hardware ringer/mute switch is in Silent Mode.
+   * Must be invoked synchronously inside a direct pointerdown / click / touchend handler.
+   */
+  unlockIosAudioSession() {
+    this.iosPlaybackActive = true;
+    this.needsIosReengage = false;
+
+    // 1. Modern Safari Web AudioSession API (iOS 17+)
+    if (typeof navigator !== 'undefined' && 'audioSession' in navigator && navigator.audioSession) {
+      try {
+        navigator.audioSession.type = 'playback';
+      } catch {
+        // Ignore unsupported audioSession assignment
+      }
+    }
+
+    // 2. Universal iOS Fallback: unmuted looping 1s silent <audio> element at volume 0.01
+    const audio = this._ensureSilentAudioElement();
+    if (audio) {
+      try {
+        audio.muted = false;
+        audio.volume = 0.01;
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            // Browser policy may block non-gesture synthetic calls; will retry on next gesture
+            this.needsIosReengage = true;
+          });
+        }
+      } catch {
+        this.needsIosReengage = true;
+      }
+    }
+
+    // 3. Synchronously initialize and resume Web AudioContext inside the exact same gesture
+    this.ensureContext();
+  }
+
+  /**
+   * Releases the iOS media playback session cleanly on Power-Off so iOS does not
+   * leave a ghost media player widget on the Lock Screen or Control Center.
+   */
+  releaseIosAudioSession() {
+    this.iosPlaybackActive = false;
+    this.needsIosReengage = false;
+
+    if (this.silentAudio) {
+      try {
+        this.silentAudio.pause();
+        this.silentAudio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && 'audioSession' in navigator && navigator.audioSession) {
+      try {
+        navigator.audioSession.type = 'auto';
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  /**
+   * Called on document visibilitychange -> hidden so returning from another app
+   * cleanly re-engages iOS playback on resume or next hardware button press.
+   */
+  onVisibilityHidden() {
+    if (this.iosPlaybackActive) {
+      this.needsIosReengage = true;
+    }
+  }
+
+  /**
+   * Called on document visibilitychange -> visible. Attempts an immediate resume
+   * and keeps needsIosReengage armed if iOS kept the AudioContext suspended.
+   */
+  onVisibilityVisible() {
+    if (!this.iosPlaybackActive) return;
+
+    if (typeof navigator !== 'undefined' && 'audioSession' in navigator && navigator.audioSession) {
+      try {
+        navigator.audioSession.type = 'playback';
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (this.ctx && this.ctx.state === 'suspended') {
+      try {
+        const res = this.ctx.resume();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (this.silentAudio && this.silentAudio.paused) {
+      try {
+        const p = this.silentAudio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            this.needsIosReengage = true;
+          });
+        }
+      } catch {
+        this.needsIosReengage = true;
+      }
+    }
+  }
+
+  /**
+   * Synchronously re-engages iOS playback session & AudioContext on the next
+   * hardware button press after backgrounding/returning to the PWA.
+   */
+  reengageIosAudioIfNeeded() {
+    if (!this.iosPlaybackActive) return;
+    const ctxSuspended = Boolean(this.ctx && this.ctx.state === 'suspended');
+    const silentPaused = Boolean(this.silentAudio && this.silentAudio.paused);
+    if (this.needsIosReengage || ctxSuspended || silentPaused) {
+      this.unlockIosAudioSession();
+    }
+  }
+
   ensureContext() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -63,7 +264,8 @@ export class TownDeckEngine {
       this._applyFoleyGain(true);
     }
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      const res = this.ctx.resume();
+      if (res && typeof res.catch === 'function') res.catch(() => {});
     }
     return this.ctx;
   }
@@ -98,10 +300,12 @@ export class TownDeckEngine {
 
   /**
    * Full hardware power-down: immediately fades out & disposes all music oscillators,
-   * foley noise/LFOs, boot voices, and delay buffers so zero echo or audio bleed remains.
+   * foley noise/LFOs, boot voices, delay buffers, and pauses the silent iOS unlock
+   * <audio> element so iOS releases the Lock Screen media playback session cleanly.
    */
   powerOff() {
     this.isPlaying = false;
+    this.releaseIosAudioSession();
     this._disposeSession();
 
     const oldBoot = this.bootVoices;

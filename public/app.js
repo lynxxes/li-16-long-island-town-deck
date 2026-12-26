@@ -1025,8 +1025,9 @@ function clearPowerTimers() {
 function powerOnSequence() {
   clearPowerTimers();
 
-  // Synchronously unlock Web Audio on user gesture (critical for iOS Safari PWA)
-  engine.ensureContext();
+  // Synchronously force iOS 'playback' audio session (navigator.audioSession + silent <audio>.play())
+  // AND unlock/resume Web AudioContext on the exact PWR gesture so Silent Mode plays audibly!
+  engine.unlockIosAudioSession();
   engine.click('power-on');
 
   // Schedule GBA crystalline Major 9th startup chime at +1.0s (exact sync with diagonal glint!)
@@ -1518,6 +1519,9 @@ function bindHardwareButton(el, onTrigger, { repeatable = false } = {}) {
     stopHold();
     isDown = true;
     el.classList.add('is-pressed');
+    if (el !== els.btnPower && state.powerState !== 'OFF') {
+      engine.reengageIosAudioIfNeeded();
+    }
     onTrigger();
 
     if (repeatable) {
@@ -1536,6 +1540,9 @@ function bindHardwareButton(el, onTrigger, { repeatable = false } = {}) {
   el.addEventListener('click', (e) => {
     if (e.detail === 0) {
       el.classList.add('is-pressed');
+      if (el !== els.btnPower && state.powerState !== 'OFF') {
+        engine.reengageIosAudioIfNeeded();
+      }
       onTrigger();
       setTimeout(() => el.classList.remove('is-pressed'), 110);
     }
@@ -1543,6 +1550,33 @@ function bindHardwareButton(el, onTrigger, { repeatable = false } = {}) {
 }
 
 bindHardwareButton(els.btnPower, handlePowerToggle);
+// Secondary touchend/click fallback on PWR for older iOS WebKit builds that require touchend for <audio>.play()
+els.btnPower.addEventListener(
+  'touchend',
+  () => {
+    if (state.powerState !== 'OFF') {
+      engine.reengageIosAudioIfNeeded();
+    }
+  },
+  { passive: true }
+);
+els.btnPower.addEventListener('click', () => {
+  if (state.powerState !== 'OFF') {
+    engine.reengageIosAudioIfNeeded();
+  }
+});
+
+// Cleanly handle switching away from & returning to the iOS PWA
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    engine.onVisibilityHidden();
+  } else if (document.visibilityState === 'visible') {
+    if (state.powerState !== 'OFF') {
+      engine.onVisibilityVisible();
+    }
+  }
+});
+
 bindHardwareButton(els.btnUp, handleUp, { repeatable: true });
 bindHardwareButton(els.btnDown, handleDown, { repeatable: true });
 bindHardwareButton(els.btnLeft, handleLeft, { repeatable: true });
