@@ -69,7 +69,7 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
   const bag = [];
 
   if (sfxType === 'foghorn') {
-    // Low resonant distant coastal brassy dual-tone foghorn (A2 + D3 fifth)
+    // Low resonant distant coastal brassy dual-tone foghorn (A2 + D3 fifth) with phone-speaker mid warmth
     const out = makeSafePanner(ctx, -0.38, dest, bag);
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
@@ -82,15 +82,15 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
 
     const lpf = ctx.createBiquadFilter();
     lpf.type = 'lowpass';
-    lpf.frequency.setValueAtTime(340, time);
-    lpf.frequency.linearRampToValueAtTime(480, time + 0.5);
-    lpf.frequency.exponentialRampToValueAtTime(220, time + 2.4);
-    lpf.Q.value = 1.6;
+    lpf.frequency.setValueAtTime(460, time);
+    lpf.frequency.linearRampToValueAtTime(640, time + 0.5);
+    lpf.frequency.exponentialRampToValueAtTime(280, time + 2.4);
+    lpf.Q.value = 1.7;
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(0.16, time + 0.32);
-    env.gain.setValueAtTime(0.145, time + 1.55);
+    env.gain.linearRampToValueAtTime(0.30, time + 0.32);
+    env.gain.setValueAtTime(0.27, time + 1.55);
     env.gain.exponentialRampToValueAtTime(0.0001, time + 2.45);
 
     osc1.connect(lpf);
@@ -129,7 +129,7 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(0.14, t0 + 0.01);
+      env.gain.linearRampToValueAtTime(0.28, t0 + 0.01);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.72);
 
       car.connect(env);
@@ -165,12 +165,12 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
 
       const lpf = ctx.createBiquadFilter();
       lpf.type = 'lowpass';
-      lpf.frequency.value = 1850;
+      lpf.frequency.value = 2200;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(0.095, t0 + 0.02);
-      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
+      env.gain.linearRampToValueAtTime(0.22, t0 + 0.02);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.44);
 
       osc.connect(lpf);
       lpf.connect(env);
@@ -178,8 +178,8 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
       noteBag.push(vib, vg, lpf, env);
       osc.start(t0);
       vib.start(t0);
-      osc.stop(t0 + 0.45);
-      vib.stop(t0 + 0.45);
+      osc.stop(t0 + 0.47);
+      vib.stop(t0 + 0.47);
       autoDisconnectOnEnd(osc, idx === notes.length - 1 ? [...noteBag, ...bag] : noteBag, tracker);
     });
     return;
@@ -207,11 +207,11 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
 
       const lpf = ctx.createBiquadFilter();
       lpf.type = 'lowpass';
-      lpf.frequency.value = 1500;
+      lpf.frequency.value = 1850;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.10, t0 + 0.015);
+      env.gain.linearRampToValueAtTime(idx === 0 ? 0.27 : 0.20, t0 + 0.015);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.65);
 
       car.connect(lpf);
@@ -228,7 +228,7 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
   }
 
   if (sfxType === 'duck_pond') {
-    // Gentle distant Babylon/Flanders duck pond double quack + soft water ripple
+    // Gentle distant Babylon/Flanders duck pond double quack
     const out = makeSafePanner(ctx, 0.34, dest, bag);
     [0, 0.22].forEach((offset, idx) => {
       const t0 = time + offset;
@@ -242,11 +242,11 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
       bp.type = 'bandpass';
       bp.frequency.setValueAtTime(1180, t0);
       bp.frequency.exponentialRampToValueAtTime(640, t0 + 0.13);
-      bp.Q.value = 4.2;
+      bp.Q.value = 4.0;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(0.13, t0 + 0.015);
+      env.gain.linearRampToValueAtTime(0.25, t0 + 0.015);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
 
       osc.connect(bp);
@@ -282,11 +282,11 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
 
       const lpf = ctx.createBiquadFilter();
       lpf.type = 'lowpass';
-      lpf.frequency.value = 2100;
+      lpf.frequency.value = 2300;
 
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(idx === 0 ? 0.11 : 0.08, t0 + 0.008);
+      env.gain.linearRampToValueAtTime(idx === 0 ? 0.24 : 0.17, t0 + 0.008);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.05);
 
       car.connect(lpf);
@@ -316,16 +316,16 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(84, time);
-    osc.frequency.linearRampToValueAtTime(76, time + 2.4); // Subtle Doppler pitch shift
+    osc.frequency.linearRampToValueAtTime(76, time + 2.4);
 
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(210, time);
-    bp.Q.value = 1.8;
+    bp.frequency.setValueAtTime(320, time);
+    bp.Q.value = 1.6;
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(0.15, time + 1.1);
+    env.gain.linearRampToValueAtTime(0.28, time + 1.1);
     env.gain.exponentialRampToValueAtTime(0.0001, time + 2.45);
 
     osc.connect(bp);
@@ -346,14 +346,14 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
 
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(520, time);
-    bp.frequency.linearRampToValueAtTime(980, time + 1.1);
-    bp.frequency.exponentialRampToValueAtTime(420, time + 2.4);
-    bp.Q.value = 7.5;
+    bp.frequency.setValueAtTime(560, time);
+    bp.frequency.linearRampToValueAtTime(1040, time + 1.1);
+    bp.frequency.exponentialRampToValueAtTime(440, time + 2.4);
+    bp.Q.value = 7.0;
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(0.14, time + 0.75);
+    env.gain.linearRampToValueAtTime(0.24, time + 0.75);
     env.gain.exponentialRampToValueAtTime(0.0001, time + 2.5);
 
     noise.connect(bp);
