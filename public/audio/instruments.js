@@ -197,42 +197,95 @@ function makePan(ctx, panVal, dest, nodeBag = null) {
   return dest;
 }
 
+const hallImpulseCache = new WeakMap();
+
+/**
+ * Generates a warm 1.2-second procedural stereo hall impulse response for ConvolverNode,
+ * modeled after Final Fantasy Tactics Advance / Golden Sun spatial depth.
+ */
+function getGbaHallImpulse(ctx, durationSec = 1.2, decayRate = 2.6) {
+  let cached = hallImpulseCache.get(ctx);
+  if (cached) return cached;
+
+  const sr = ctx.sampleRate;
+  const length = Math.floor(sr * durationSec);
+  const impulse = ctx.createBuffer(2, length, sr);
+
+  // Deterministic pseudo-random for consistent live & offline WAV rendering
+  let seed = 0x51a7c9e3;
+  const rand = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed / 0xffffffff) * 2 - 1;
+  };
+
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    let lp = 0;
+    const damp = 0.34; // Warm hall high-frequency damping
+    for (let i = 0; i < length; i++) {
+      const t = i / length;
+      const env = Math.pow(1 - t, decayRate);
+      const raw = rand();
+      // Gentle one-pole lowpass so the hall tail sounds plush rather than metallic
+      lp = lp + damp * (raw - lp);
+      // Soft pre-delay ramp over first 14ms so initial instrument attacks stay crisp
+      const pre = i < sr * 0.014 ? i / (sr * 0.014) : 1.0;
+      data[i] = lp * env * pre * 0.65;
+    }
+    // Tasteful early room reflections (22ms, 37ms, 53ms — decorrelated L/R)
+    const taps = ch === 0 ? [0.021, 0.036, 0.052] : [0.025, 0.041, 0.058];
+    const gains = [0.22, 0.14, 0.09];
+    taps.forEach((sec, idx) => {
+      const pos = Math.min(length - 1, Math.floor(sec * sr));
+      data[pos] += gains[idx] * (idx % 2 === 0 ? 1 : -1);
+    });
+  }
+
+  hallImpulseCache.set(ctx, impulse);
+  return impulse;
+}
+
 // =========================================================================
-// 6-CHANNEL GBA MASTER BUS + HOT DRY DRUM BUS + MICRO-DUCKED CHORD BED
+// GBA ROMPLER MASTER BUS + 1.2s CONVOLVER HALL REVERB + +4dB DRY DRUM BUS
 // =========================================================================
 
 export function createGbaMasterChain(ctx, bpm = 108, includeAnalyser = true) {
-  // 1. Melodic Dry Bus (Ch1 Hero Lead, Ch2 Counter, Ch5 Bass)
+  // 1. Melodic Bus (Ch1 Hero Lead, Ch2 Counter-Melody, Ch5 Active Bass)
   const musicInput = ctx.createGain();
-  musicInput.gain.value = 0.88;
+  musicInput.gain.value = 0.90;
 
-  // 2. Arpeggiator Sub-Bus (Ch3) — sits ~1.5dB tucked under lead & ~6dB under drums
+  // 2. Arpeggiator Sub-Bus (Ch3 — Harp / Nylon Guitar / Harpsichord)
   const arpInput = ctx.createGain();
-  arpInput.gain.value = 0.82;
+  arpInput.gain.value = 0.84;
   arpInput.connect(musicInput);
 
-  // 3. Harmonic Bed Sub-Bus (Ch4) — routed through transparent 40ms Kick/Snare Micro-Ducker
+  // 3. Harmonic Bed Sub-Bus (Ch4 — String Ensemble / Rhodes) -> 40ms Micro-Ducker
   const chordBedInput = ctx.createGain();
-  chordBedInput.gain.value = 0.80;
+  chordBedInput.gain.value = 0.82;
 
   const chordDuckGain = ctx.createGain();
   chordDuckGain.gain.value = 1.0;
   chordBedInput.connect(chordDuckGain);
   chordDuckGain.connect(musicInput);
 
-  // 4. Dedicated Golden Sun Stereo Ping-Pong Delay Send (Leads & Bells ONLY — ZERO DRUMS!)
+  // 4. Dedicated Stereo Ping-Pong Delay Send (subtle shimmer on Leads & Bells)
   const delaySendInput = ctx.createGain();
   delaySendInput.gain.value = 1.0;
 
-  // 5. Dedicated High-Impact Dry Drum Bus (Ch6 — +4.7 to +6dB hotter than Ch3/Ch4, 100% dry & centered)
+  // 5. Dedicated High-Impact Dry Drum Bus (Ch6 — +4 dB hot, minimal/zero reverb, crisp GBA grit)
   const drumBus = ctx.createGain();
-  drumBus.gain.value = 1.62; // ~+4.2 dB over unity, ~+6.0 dB over Ch3/Ch4 beds
+  drumBus.gain.value = 1.58; // +4.0 dB over unity (~+5.7 dB over Ch3/Ch4 beds)
+
+  const drumHpf = ctx.createBiquadFilter();
+  drumHpf.type = 'highpass';
+  drumHpf.frequency.value = 42;
+  drumHpf.Q.value = 0.7;
 
   const drumBodyEq = ctx.createBiquadFilter();
   drumBodyEq.type = 'peaking';
   drumBodyEq.frequency.value = 128; // Small phone-speaker kick/timpani punch zone (110–140Hz)
   drumBodyEq.Q.value = 0.95;
-  drumBodyEq.gain.value = 2.6;
+  drumBodyEq.gain.value = 2.5;
 
   const drumGrit = ctx.createWaveShaper();
   drumGrit.curve = getDrumPunchCurve();
@@ -240,38 +293,64 @@ export function createGbaMasterChain(ctx, bpm = 108, includeAnalyser = true) {
 
   const drumLpf = ctx.createBiquadFilter();
   drumLpf.type = 'lowpass';
-  drumLpf.frequency.value = 7600; // Clean crisp snap without harsh digital aliasing
+  drumLpf.frequency.value = 7400;
   drumLpf.Q.value = 0.62;
 
-  drumBus.connect(drumBodyEq);
+  drumBus.connect(drumHpf);
+  drumHpf.connect(drumBodyEq);
   drumBodyEq.connect(drumGrit);
   drumGrit.connect(drumLpf);
 
-  // 6. Foley Bus
+  // 6. Environmental Foley & Signature Landmark SFX Bus
   const foleyInput = ctx.createGain();
   foleyInput.gain.value = 0.42;
 
-  // --- GBA DAC Warmth + 7.2kHz Warm Low-Pass on Melodic Bus ---
+  // --- GBA Rompler DAC Chain: 45Hz HPF -> 12-bit Warmth -> Warm Presence -> 6.8kHz GBA LPF ---
+  const gbaHpf = ctx.createBiquadFilter();
+  gbaHpf.type = 'highpass';
+  gbaHpf.frequency.value = 45;
+  gbaHpf.Q.value = 0.7;
+
   const dacShaper = ctx.createWaveShaper();
-  dacShaper.curve = getGbaDacCurve(0.2);
+  dacShaper.curve = getGbaDacCurve(0.18);
   dacShaper.oversample = '2x';
 
   const warmShelf = ctx.createBiquadFilter();
   warmShelf.type = 'peaking';
   warmShelf.frequency.value = 320;
   warmShelf.Q.value = 0.8;
-  warmShelf.gain.value = 1.4;
+  warmShelf.gain.value = 1.3;
 
   const gbaLpf = ctx.createBiquadFilter();
   gbaLpf.type = 'lowpass';
-  gbaLpf.frequency.value = 7200; // Authentic GBA DAC rolloff (~7.2kHz)
+  gbaLpf.frequency.value = 6800; // Authentic GBA compressed sample-rate warmth (6.8kHz)
   gbaLpf.Q.value = 0.65;
 
-  musicInput.connect(dacShaper);
+  musicInput.connect(gbaHpf);
+  gbaHpf.connect(dacShaper);
   dacShaper.connect(warmShelf);
   warmShelf.connect(gbaLpf);
 
-  // --- Tempo-Synced Golden Sun Stereo Ping-Pong Delay (~18% wet, Leads & Bells only) ---
+  // --- Lush JRPG Space: Procedural 1.2s ConvolverNode Stereo Hall Reverb (22% Wet) ---
+  const reverbSendInput = ctx.createGain();
+  reverbSendInput.gain.value = 1.0;
+
+  let reverbConvolver = null;
+  let reverbWetGain = null;
+  if (typeof ctx.createConvolver === 'function') {
+    reverbConvolver = ctx.createConvolver();
+    reverbConvolver.buffer = getGbaHallImpulse(ctx, 1.2, 2.6);
+
+    reverbWetGain = ctx.createGain();
+    reverbWetGain.gain.value = 0.22; // 22% wet FFTA orchestral bloom
+
+    // Feed orchestral melodic bus + dedicated lead/bell send into hall reverb (NEVER drums!)
+    gbaLpf.connect(reverbConvolver);
+    reverbSendInput.connect(reverbConvolver);
+    reverbConvolver.connect(reverbWetGain);
+  }
+
+  // --- Subtle Tempo-Synced Golden Sun Stereo Ping-Pong Delay (~13% wet on Leads & Bells) ---
   const beatSec = 60 / Math.max(70, Math.min(150, bpm));
   const delayL = ctx.createDelay(1.0);
   const delayR = ctx.createDelay(1.0);
@@ -280,15 +359,15 @@ export function createGbaMasterChain(ctx, bpm = 108, includeAnalyser = true) {
 
   const delayFilter = ctx.createBiquadFilter();
   delayFilter.type = 'lowpass';
-  delayFilter.frequency.value = 3000;
+  delayFilter.frequency.value = 2900;
 
   const fbL = ctx.createGain();
   const fbR = ctx.createGain();
-  fbL.gain.value = 0.25;
-  fbR.gain.value = 0.23;
+  fbL.gain.value = 0.22;
+  fbR.gain.value = 0.20;
 
   const wetGain = ctx.createGain();
-  wetGain.gain.value = 0.18; // Clean 18% Golden Sun spatial sheen
+  wetGain.gain.value = 0.13;
 
   const merger = ctx.createChannelMerger(2);
 
@@ -303,13 +382,14 @@ export function createGbaMasterChain(ctx, bpm = 108, includeAnalyser = true) {
   delayR.connect(merger, 0, 1);
   merger.connect(wetGain);
 
-  // --- Sum Bus -> Master Broadcast Compressor/Limiter -> Safety Clipper -> Analyser ---
+  // --- Sum Bus -> Master Broadcast Compressor (-10dB, 4:1) -> Safety Clipper -> Analyser ---
   const sumBus = ctx.createGain();
-  sumBus.gain.value = 0.96;
+  sumBus.gain.value = 0.94;
 
   gbaLpf.connect(sumBus);
+  if (reverbWetGain) reverbWetGain.connect(sumBus);
   wetGain.connect(sumBus);
-  drumLpf.connect(sumBus); // Dry, centered drums go straight to master compressor!
+  drumLpf.connect(sumBus); // Dry, centered +4dB drums straight to master compressor!
   foleyInput.connect(sumBus);
 
   const limiter = ctx.createDynamicsCompressor();
@@ -374,11 +454,16 @@ export function createGbaMasterChain(ctx, bpm = 108, includeAnalyser = true) {
       chordBedInput,
       chordDuckGain,
       delaySendInput,
+      reverbSendInput,
+      reverbConvolver,
+      reverbWetGain,
       drumBus,
+      drumHpf,
       drumBodyEq,
       drumGrit,
       drumLpf,
       foleyInput,
+      gbaHpf,
       dacShaper,
       warmShelf,
       gbaLpf,
@@ -409,6 +494,7 @@ export function createGbaMasterChain(ctx, bpm = 108, includeAnalyser = true) {
     arpInput,
     chordBedInput,
     delaySendInput,
+    reverbSendInput,
     drumBus,
     foleyInput,
     masterGain,

@@ -1,20 +1,17 @@
 /**
- * LI-16 Full 6-Channel GBA Orchestral Sound Engine (engine/audioEngine.js)
+ * LI-16 GBA Rompler & 6-Channel Sampled Orchestral Sound Engine (engine/audioEngine.js)
  *
- * Modeled after Pokémon Ruby/Sapphire/Emerald, Golden Sun, and Final Fantasy Tactics Advance.
- * 100% procedural Web Audio API synthesis (zero external audio assets).
+ * Uses real General MIDI sampled orchestral instruments via `smplr` (https://esm.sh/smplr)
+ * routed through the LI-16 GBA 16-Bit Warmth Master Bus (45Hz HPF, 6.8kHz GBA DAC LPF,
+ * 1.2s procedural ConvolverNode stereo hall reverb @ 22% wet, +4dB dry hot drumBus,
+ * 40ms harmonic-bed micro-ducking, and -10dB 4:1 master compressor).
  *
- * 6-Channel Architecture:
- *   Ch 1 — Hero Lead          (Brass, Oboe, Pan Flute, Marimba, Steel Drum, Rhodes) -> Melodic Bus + Delay Send
- *   Ch 2 — Counter-Melody     (GBA Bells, Glockenspiel, Tubular Chimes, 25% PSG)    -> Melodic Bus + Delay Send
- *   Ch 3 — Rhythmic Arp       (Harp, Pizzicato, Guitar, Harpsichord)                -> Arp Sub-Bus
- *   Ch 4 — Harmonic Bed       (GBA Strings, Warm Rhodes, Choral Pad)                -> Micro-Ducked Bed Bus (-2.5dB/40ms on Kick/Snare)
- *   Ch 5 — Active Bassline    (Walking, Pizzicato, Funk Octave, Timpani Bass)       -> Melodic Bus (Dry)
- *   Ch 6 — Dynamic Percussion (Phone-Speaker-Tuned Kick/Snare/Hats + Pitched Timpani)-> Hot Dry Drum Bus (+5dB, Zero Delay)
- *
- * Town DNA Integration:
- *   Reads station.era, station.trait, station.foundedYear, and station.signatureSfx
- *   to shape meter (3/4, 6/8, 4/4), scale, voicings, orchestration, and bar-synced landmark SFX.
+ * Includes:
+ *   - Progressive Soundfont bank loading with live progress callbacks for the LCD boot bar
+ *   - Browser CacheStorage caching for instant repeat boots
+ *   - Seamless zero-gap procedural GBA synth fallback when offline or while lazy instruments load
+ *   - iOS Safari & standalone PWA Silent-Mode playback unlock (navigator.audioSession + silent WAV loop)
+ *   - Town DNA Signature Landmark SFX & continuous biome environmental foley
  */
 
 import { composeTrack } from '../audio/composer.js';
@@ -30,15 +27,66 @@ import {
 import { startBiomeFoley, triggerSignatureSfx } from '../audio/foley.js';
 import { playMechanicalClick, playUiBlip, scheduleGbaBootChime } from '../audio/clicks.js';
 
+const SMPLR_CDN_URL = 'https://esm.sh/smplr';
+
+// Authentic GBA-Era Sampled GM Orchestral Instrument Bank
+const GM_BANK_SPEC = {
+  french_horn:           { bus: 'melodic',  pan: -0.12, volume: 112 },
+  trumpet:               { bus: 'melodic',  pan: 0.10,  volume: 106 },
+  oboe:                  { bus: 'melodic',  pan: -0.08, volume: 110 },
+  pan_flute:             { bus: 'melodic',  pan: 0.08,  volume: 114 },
+  glockenspiel:          { bus: 'melodic',  pan: 0.28,  volume: 94  },
+  tubular_bells:         { bus: 'melodic',  pan: -0.24, volume: 96  },
+  orchestral_harp:       { bus: 'arp',      pan: -0.22, volume: 94  },
+  acoustic_guitar_nylon: { bus: 'arp',      pan: 0.22,  volume: 96  },
+  electric_piano_1:      { bus: 'chordBed', pan: -0.08, volume: 94  },
+  string_ensemble_1:     { bus: 'chordBed', pan: 0.0,   volume: 88  },
+  harpsichord:           { bus: 'arp',      pan: 0.20,  volume: 90  },
+  electric_bass_finger:  { bus: 'melodic',  pan: 0.0,   volume: 112 },
+  acoustic_bass:         { bus: 'melodic',  pan: 0.0,   volume: 114 },
+  timpani:               { bus: 'drums',    pan: 0.0,   volume: 118 },
+};
+
+const ALL_GM_NAMES = Object.keys(GM_BANK_SPEC);
+
+/**
+ * Supports both factory-style (`Soundfont(ctx, opts)`) and class-style (`new Soundfont(ctx, opts)`)
+ * exports across smplr versions.
+ */
+function instantiateSmplr(Factory, ctx, opts) {
+  try {
+    return Factory(ctx, opts);
+  } catch (err) {
+    if (err instanceof TypeError) {
+      return new Factory(ctx, opts);
+    }
+    throw err;
+  }
+}
+
+async function awaitInstrumentReady(inst) {
+  if (!inst) return;
+  if (inst.ready && typeof inst.ready.then === 'function') {
+    await inst.ready;
+    return;
+  }
+  if (inst.load && typeof inst.load.then === 'function') {
+    await inst.load;
+    return;
+  }
+  if (typeof inst.loaded === 'function') {
+    await inst.loaded();
+  }
+}
+
 /**
  * Builds a valid 1-second 8kHz 16-bit mono silent PCM WAV data URI synchronously at load time.
- * Used as the universal iOS Safari / standalone PWA fallback to force the AVAudioSession
- * into 'playback' category so Web Audio plays even when the iPhone hardware mute switch is ON.
+ * Forces iOS Safari / standalone PWAs into 'playback' audio session even in Silent Mode.
  */
 function buildSilentWavDataUri() {
   const sampleRate = 8000;
-  const numSamples = sampleRate; // 1.0 second of exact digital silence
-  const dataBytes = numSamples * 2; // 16-bit signed mono PCM (all zeros)
+  const numSamples = sampleRate;
+  const dataBytes = numSamples * 2;
   const buf = new ArrayBuffer(44 + dataBytes);
   const view = new DataView(buf);
 
@@ -52,13 +100,13 @@ function buildSilentWavDataUri() {
   view.setUint32(4, 36 + dataBytes, true);
   writeAscii(8, 'WAVE');
   writeAscii(12, 'fmt ');
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // PCM format
-  view.setUint16(22, 1, true); // Mono
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true); // Byte rate
-  view.setUint16(32, 2, true); // Block align
-  view.setUint16(34, 16, true); // Bits per sample
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
   writeAscii(36, 'data');
   view.setUint32(40, dataBytes, true);
 
@@ -80,6 +128,7 @@ export class TownDeckEngine {
   constructor() {
     this.ctx = null;
     this.master = null;
+    this.busAnchors = null; // Persistent GainNodes that smplr instruments connect to once!
     this.isPlaying = false;
     this.currentStation = null;
     this.currentSeed = 1;
@@ -89,12 +138,23 @@ export class TownDeckEngine {
     this.foleyVolume = 0.55;
     this.foleyHandle = null;
 
+    // smplr GM Soundfont & DrumMachine Bank state
+    this.smplrMod = null;
+    this.smplrStorage = null;
+    this.gmBank = new Map(); // name -> { inst, ready, loadingPromise }
+    this.drumMachine = null;
+    this.drumMachineReady = false;
+    this.drumPadMap = null;
+    this.soundfontStatus = 'idle'; // 'idle' | 'loading' | 'ready' | 'fallback'
+    this.soundfontProgress = 0; // 0..1
+    this.onSoundfontProgress = null;
+
     // iOS Silent-Mode Playback Session Unlock state
     this.silentAudio = null;
     this.iosPlaybackActive = false;
     this.needsIosReengage = false;
 
-    // Session-isolated channel gain buses for instant, click-free, zero-bleed switching
+    // Session-isolated fallback voice tracking
     this.sessionBuses = null;
     this.activeVoices = new Set();
     this.bootVoices = new Set();
@@ -105,6 +165,10 @@ export class TownDeckEngine {
     this.onBeat = null;
     this.onTrackLoaded = null;
   }
+
+  // =========================================================================
+  // iOS SAFARI / STANDALONE PWA SILENT-MODE PLAYBACK UNLOCK
+  // =========================================================================
 
   _ensureSilentAudioElement() {
     if (this.silentAudio || typeof document === 'undefined' || !SILENT_WAV_DATA_URI) {
@@ -129,16 +193,10 @@ export class TownDeckEngine {
     return audio;
   }
 
-  /**
-   * Forces iOS Safari & standalone PWAs into the 'playback' audio session so Web Audio
-   * plays audibly even when the iPhone hardware ringer/mute switch is in Silent Mode.
-   * Must be invoked synchronously inside a direct pointerdown / click / touchend handler.
-   */
   unlockIosAudioSession() {
     this.iosPlaybackActive = true;
     this.needsIosReengage = false;
 
-    // 1. Modern Safari Web AudioSession API (iOS 17+)
     if (typeof navigator !== 'undefined' && 'audioSession' in navigator && navigator.audioSession) {
       try {
         navigator.audioSession.type = 'playback';
@@ -147,7 +205,6 @@ export class TownDeckEngine {
       }
     }
 
-    // 2. Universal iOS Fallback: unmuted looping 1s silent <audio> element at volume 0.01
     const audio = this._ensureSilentAudioElement();
     if (audio) {
       try {
@@ -156,7 +213,6 @@ export class TownDeckEngine {
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.catch === 'function') {
           playPromise.catch(() => {
-            // Browser policy may block non-gesture synthetic calls; will retry on next gesture
             this.needsIosReengage = true;
           });
         }
@@ -165,14 +221,9 @@ export class TownDeckEngine {
       }
     }
 
-    // 3. Synchronously initialize and resume Web AudioContext inside the exact same gesture
     this.ensureContext();
   }
 
-  /**
-   * Releases the iOS media playback session cleanly on Power-Off so iOS does not
-   * leave a ghost media player widget on the Lock Screen or Control Center.
-   */
   releaseIosAudioSession() {
     this.iosPlaybackActive = false;
     this.needsIosReengage = false;
@@ -195,20 +246,12 @@ export class TownDeckEngine {
     }
   }
 
-  /**
-   * Called on document visibilitychange -> hidden so returning from another app
-   * cleanly re-engages iOS playback on resume or next hardware button press.
-   */
   onVisibilityHidden() {
     if (this.iosPlaybackActive) {
       this.needsIosReengage = true;
     }
   }
 
-  /**
-   * Called on document visibilitychange -> visible. Attempts an immediate resume
-   * and keeps needsIosReengage armed if iOS kept the AudioContext suspended.
-   */
   onVisibilityVisible() {
     if (!this.iosPlaybackActive) return;
 
@@ -243,10 +286,6 @@ export class TownDeckEngine {
     }
   }
 
-  /**
-   * Synchronously re-engages iOS playback session & AudioContext on the next
-   * hardware button press after backgrounding/returning to the PWA.
-   */
   reengageIosAudioIfNeeded() {
     if (!this.iosPlaybackActive) return;
     const ctxSuspended = Boolean(this.ctx && this.ctx.state === 'suspended');
@@ -256,11 +295,54 @@ export class TownDeckEngine {
     }
   }
 
+  // =========================================================================
+  // AUDIO CONTEXT & PERSISTENT BUS ANCHORS (FOR SMPLR ROUTING)
+  // =========================================================================
+
+  _ensureBusAnchors() {
+    if (!this.ctx) return null;
+    if (!this.busAnchors) {
+      this.busAnchors = {
+        melodic: this.ctx.createGain(),
+        arp: this.ctx.createGain(),
+        chordBed: this.ctx.createGain(),
+        drums: this.ctx.createGain(),
+      };
+    }
+    return this.busAnchors;
+  }
+
+  _connectAnchorsToMaster() {
+    if (!this.master || !this.busAnchors) return;
+    const now = this.ctx.currentTime;
+    for (const anchor of Object.values(this.busAnchors)) {
+      try {
+        anchor.disconnect();
+      } catch {
+        // Ignore
+      }
+      anchor.gain.cancelScheduledValues(now);
+      anchor.gain.setValueAtTime(1.0, now);
+    }
+    this.busAnchors.melodic.connect(this.master.musicInput);
+    this.busAnchors.melodic.connect(this.master.reverbSendInput);
+    this.busAnchors.arp.connect(this.master.arpInput);
+    this.busAnchors.chordBed.connect(this.master.chordBedInput);
+    this.busAnchors.drums.connect(this.master.drumBus); // Dry +4dB drum bus!
+  }
+
   ensureContext() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
+      this._ensureBusAnchors();
       this.master = createGbaMasterChain(this.ctx, 108, true);
+      this._connectAnchorsToMaster();
+      this._applyFoleyGain(true);
+    } else if (!this.master) {
+      this._ensureBusAnchors();
+      this.master = createGbaMasterChain(this.ctx, 108, true);
+      this._connectAnchorsToMaster();
       this._applyFoleyGain(true);
     }
     if (this.ctx.state === 'suspended') {
@@ -269,6 +351,242 @@ export class TownDeckEngine {
     }
     return this.ctx;
   }
+
+  // =========================================================================
+  // SMPLR GENERAL MIDI SOUNDFONT BANK LOADER (WITH LIVE PROGRESS & FALLBACK)
+  // =========================================================================
+
+  _emitProgress(ratio, label) {
+    this.soundfontProgress = Math.max(0, Math.min(1, ratio));
+    if (typeof this.onSoundfontProgress === 'function') {
+      this.onSoundfontProgress({
+        progress: this.soundfontProgress,
+        status: this.soundfontStatus,
+        label,
+      });
+    }
+  }
+
+  async _ensureSmplrModule() {
+    if (this.smplrMod) return this.smplrMod;
+    try {
+      const mod = await import(SMPLR_CDN_URL);
+      this.smplrMod = mod;
+      if (typeof mod.CacheStorage === 'function') {
+        try {
+          this.smplrStorage = instantiateSmplr(mod.CacheStorage, undefined, undefined);
+        } catch {
+          try {
+            this.smplrStorage = mod.CacheStorage();
+          } catch {
+            this.smplrStorage = null;
+          }
+        }
+      }
+      return mod;
+    } catch {
+      this.soundfontStatus = 'fallback';
+      return null;
+    }
+  }
+
+  _loadSingleGmInstrument(name) {
+    const existing = this.gmBank.get(name);
+    if (existing) return existing.loadingPromise;
+
+    const spec = GM_BANK_SPEC[name];
+    if (!spec || !this.smplrMod || !this.smplrMod.Soundfont || !this.ctx) {
+      return Promise.resolve(false);
+    }
+
+    const anchors = this._ensureBusAnchors();
+    const destination = anchors[spec.bus] || anchors.melodic;
+
+    const entry = { inst: null, ready: false, loadingPromise: null };
+    const opts = {
+      instrument: name,
+      kit: 'FluidR3_GM',
+      destination,
+      volume: spec.volume,
+      pan: spec.pan,
+    };
+    if (this.smplrStorage) opts.storage = this.smplrStorage;
+
+    entry.loadingPromise = (async () => {
+      try {
+        const inst = instantiateSmplr(this.smplrMod.Soundfont, this.ctx, opts);
+        entry.inst = inst;
+        await awaitInstrumentReady(inst);
+        entry.ready = true;
+        return true;
+      } catch {
+        entry.ready = false;
+        return false;
+      }
+    })();
+
+    this.gmBank.set(name, entry);
+    return entry.loadingPromise;
+  }
+
+  _loadDrumMachine() {
+    if (this.drumMachineReady) return Promise.resolve(true);
+    if (!this.smplrMod || !this.smplrMod.DrumMachine || !this.ctx) return Promise.resolve(false);
+    const anchors = this._ensureBusAnchors();
+
+    return (async () => {
+      for (const kitName of ['LM-2', 'TR-808']) {
+        try {
+          const opts = {
+            instrument: kitName,
+            destination: anchors.drums,
+            volume: 112,
+          };
+          if (this.smplrStorage) opts.storage = this.smplrStorage;
+          const dm = instantiateSmplr(this.smplrMod.DrumMachine, this.ctx, opts);
+          await awaitInstrumentReady(dm);
+          const groupNames = typeof dm.getGroupNames === 'function' ? dm.getGroupNames() : [];
+          const pickPad = (candidates) => {
+            if (!groupNames.length) return candidates[0];
+            for (const c of candidates) {
+              if (groupNames.includes(c)) return c;
+            }
+            return null;
+          };
+          this.drumMachine = dm;
+          this.drumPadMap = {
+            kick: pickPad(['kick', 'bd', 'bassdrum']),
+            snare: pickPad(['snare', 'sd']),
+            marchSnare: pickPad(['snare', 'sd']),
+            rim: pickPad(['rim', 'rimshot', 'clap', 'cp']),
+            hat: pickPad(['hihat-close', 'ch', 'hihat', 'hh']),
+            openHat: pickPad(['hihat-open', 'oh', 'hihat']),
+            shaker: pickPad(['shaker', 'cabasa', 'maracas', 'tambourine']),
+          };
+          this.drumMachineReady = true;
+          return true;
+        } catch {
+          // Try next kit
+        }
+      }
+      return false;
+    })();
+  }
+
+  /**
+   * Loads priority GM Soundfont instruments for the active station during the boot sequence
+   * (updating the 1-bit LCD `LOADING SOUNDFONT...` progress bar), then quietly caches
+   * the rest of the 14-instrument orchestral bank in the background!
+   */
+  async preloadSoundfontsForStation(station, seedNumber, maxWaitMs = 2600) {
+    this.ensureContext();
+    if (this.soundfontStatus === 'ready') {
+      this._emitProgress(1, 'SOUNDFONT READY');
+      return true;
+    }
+
+    this.soundfontStatus = 'loading';
+    this._emitProgress(0.08, 'LOADING SOUNDFONT...');
+
+    const track = composeTrack(station, seedNumber);
+    const prioritySet = new Set([
+      track.gmInstruments.lead,
+      track.gmInstruments.counter,
+      track.gmInstruments.arp,
+      track.gmInstruments.chords,
+      track.gmInstruments.bass,
+      'timpani',
+    ]);
+    const priorityList = Array.from(prioritySet).filter((n) => Boolean(GM_BANK_SPEC[n]));
+
+    const mod = await Promise.race([
+      this._ensureSmplrModule(),
+      new Promise((resolve) => setTimeout(() => resolve(null), Math.min(1800, maxWaitMs))),
+    ]);
+
+    if (!mod) {
+      this.soundfontStatus = 'fallback';
+      this._emitProgress(1, 'GBA SYNTH ENGINE');
+      return false;
+    }
+
+    this._emitProgress(0.22, 'LOADING SOUNDFONT...');
+
+    let completed = 0;
+    const totalPriority = priorityList.length + 1; // +1 for DrumMachine
+
+    const markDone = () => {
+      completed++;
+      const pct = 0.22 + (completed / totalPriority) * 0.78;
+      this._emitProgress(pct, completed >= totalPriority ? 'SOUNDFONT READY' : 'LOADING SOUNDFONT...');
+    };
+
+    const priorityPromises = [
+      ...priorityList.map((name) => this._loadSingleGmInstrument(name).finally(markDone)),
+      this._loadDrumMachine().finally(markDone),
+    ];
+
+    // Wait up to maxWaitMs so boot stays snappy even on slow cellular connections
+    await Promise.race([
+      Promise.allSettled(priorityPromises),
+      new Promise((resolve) => setTimeout(resolve, maxWaitMs)),
+    ]);
+
+    const loadedCount = Array.from(this.gmBank.values()).filter((e) => e.ready).length;
+    this.soundfontStatus = loadedCount > 0 ? 'ready' : 'fallback';
+    this._emitProgress(1, loadedCount > 0 ? 'SOUNDFONT READY' : 'GBA SYNTH READY');
+
+    // Background-preload remaining orchestral instruments (non-blocking)
+    const remaining = ALL_GM_NAMES.filter((n) => !prioritySet.has(n));
+    for (const name of remaining) {
+      this._loadSingleGmInstrument(name);
+    }
+
+    return loadedCount > 0;
+  }
+
+  _stopAllSmplrVoices() {
+    for (const entry of this.gmBank.values()) {
+      if (entry.inst && typeof entry.inst.stop === 'function') {
+        try {
+          entry.inst.stop();
+        } catch {
+          // Ignore
+        }
+      }
+    }
+    if (this.drumMachine && typeof this.drumMachine.stop === 'function') {
+      try {
+        this.drumMachine.stop();
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  /**
+   * Plays a note on a sampled smplr GM instrument if loaded; returns true if handled.
+   */
+  _playSmplrNote(gmName, midi, time, durationSec, vel01) {
+    const entry = this.gmBank.get(gmName);
+    if (!entry || !entry.ready || !entry.inst) return false;
+    try {
+      const midiVel = Math.max(40, Math.min(127, Math.round(vel01 * 127)));
+      entry.inst.start({
+        note: Math.max(24, Math.min(108, Math.round(midi))),
+        time,
+        duration: Math.max(0.06, durationSec),
+        velocity: midiVel,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // =========================================================================
+  // HARDWARE CLICKS, BOOT CHIME & POWER-OFF
+  // =========================================================================
 
   click(variant = 'press', blipKind = null) {
     const ctx = this.ensureContext();
@@ -285,27 +603,18 @@ export class TownDeckEngine {
 
   playBootChime(delayOffsetSec = 0) {
     const ctx = this.ensureContext();
-    if (!this.master) {
-      this.master = createGbaMasterChain(ctx, 108, true);
-      this._applyFoleyGain(true);
-    }
     const now = ctx.currentTime;
     this.master.masterGain.gain.cancelScheduledValues(now);
     this.master.masterGain.gain.setValueAtTime(0.90, now);
     this.master.updateDelayTempo(108);
-    // Feed both dry melodic bus and stereo ping-pong delay for crystalline GBA boot sparkle
     scheduleGbaBootChime(ctx, this.master.musicInput, now + delayOffsetSec, this.bootVoices);
     scheduleGbaBootChime(ctx, this.master.delaySendInput, now + delayOffsetSec, this.bootVoices);
   }
 
-  /**
-   * Full hardware power-down: immediately fades out & disposes all music oscillators,
-   * foley noise/LFOs, boot voices, delay buffers, and pauses the silent iOS unlock
-   * <audio> element so iOS releases the Lock Screen media playback session cleanly.
-   */
   powerOff() {
     this.isPlaying = false;
     this.releaseIosAudioSession();
+    this._stopAllSmplrVoices();
     this._disposeSession();
 
     const oldBoot = this.bootVoices;
@@ -334,6 +643,15 @@ export class TownDeckEngine {
       } catch {
         // Ignore
       }
+      if (this.busAnchors) {
+        for (const anchor of Object.values(this.busAnchors)) {
+          try {
+            anchor.disconnect();
+          } catch {
+            // Ignore
+          }
+        }
+      }
       this.master = null;
       setTimeout(() => {
         oldMaster.dispose();
@@ -352,14 +670,15 @@ export class TownDeckEngine {
       keyName: track.keyName,
       meterLabel: track.meterLabel,
       totalBars: track.totalBars,
+      progressionId: track.progressionId,
       dna: track.dna,
     };
   }
 
-  /**
-   * Cleanly disposes of all 6 session sub-buses, active oscillators/LFOs, timers, and foley
-   * with an 18ms anti-click exponential ramp so rapid station switches never pop or leak CPU.
-   */
+  // =========================================================================
+  // SESSION ISOLATION & REAL-TIME 6-CHANNEL SCHEDULER
+  // =========================================================================
+
   _disposeSession() {
     if (this.schedulerTimer) {
       clearInterval(this.schedulerTimer);
@@ -370,6 +689,8 @@ export class TownDeckEngine {
       this.foleyHandle.stop();
       this.foleyHandle = null;
     }
+
+    this._stopAllSmplrVoices();
 
     const oldBuses = this.sessionBuses;
     const oldVoices = this.activeVoices;
@@ -433,7 +754,7 @@ export class TownDeckEngine {
     arp.connect(this.master.arpInput);
     chordBed.connect(this.master.chordBedInput);
     delaySend.connect(this.master.delaySendInput);
-    drums.connect(this.master.drumBus); // 100% Dry & Centered Hot Drum Bus!
+    drums.connect(this.master.drumBus);
 
     return { melodic, arp, chordBed, delaySend, drums };
   }
@@ -453,18 +774,21 @@ export class TownDeckEngine {
     }
 
     this.ensureContext();
-    if (!this.master) {
-      this.master = createGbaMasterChain(this.ctx, this.currentTrack.bpm, true);
-      this._applyFoleyGain(true);
-    }
     this._disposeSession();
+
+    // Ensure any station-needed GM Soundfonts are requested if online
+    if (this.smplrMod) {
+      const gm = this.currentTrack.gmInstruments;
+      for (const name of [gm.lead, gm.bridgeLead, gm.counter, gm.arp, gm.chords, gm.bass, 'timpani']) {
+        if (name && GM_BANK_SPEC[name]) this._loadSingleGmInstrument(name);
+      }
+    }
 
     this.master.updateDelayTempo(this.currentTrack.bpm);
     this.sessionBuses = this._createSessionBuses();
 
     this.isPlaying = true;
     this.currentStep = 0;
-    // Start immediately on Beat 1 (+25ms precision lookahead cushion)
     this.nextStepTime = this.ctx.currentTime + 0.025;
 
     this._syncFoleySession();
@@ -539,7 +863,7 @@ export class TownDeckEngine {
     if (!this.isPlaying || !this.currentTrack || !this.ctx || !this.sessionBuses) return;
 
     const lookaheadSec = 0.115;
-    const stepDur = 60 / this.currentTrack.bpm / 4; // 16th-note resolution
+    const stepDur = 60 / this.currentTrack.bpm / 4;
 
     while (this.nextStepTime < this.ctx.currentTime + lookaheadSec) {
       const stepIdx = this.currentStep;
@@ -559,69 +883,114 @@ export class TownDeckEngine {
     const ev = track.steps[stepIdx];
     const buses = this.sessionBuses;
     const tracker = this.activeVoices;
-    const inst = track.instruments;
+    const gm = track.gmInstruments;
+    const fb = track.instruments;
 
-    // Channel 4: Harmonic Bed (Strings / Rhodes / Choral) -> Micro-Ducked Chord Bed Bus
+    // Channel 4: Sustained Voice-Led 4-Note Harmonic Bed (String Ensemble / Rhodes -> Micro-Ducked Bus)
     if (ev.chords.length) {
       for (const c of ev.chords) {
-        triggerChord(this.ctx, buses.chordBed, inst.chords, c.notes, time, c.durSteps * stepDur, c.vel, tracker);
+        const durSec = c.durSteps * stepDur;
+        const entry = this.gmBank.get(gm.chords);
+        if (entry && entry.ready && entry.inst) {
+          c.notes.forEach((n, idx) => {
+            this._playSmplrNote(gm.chords, n, time + idx * 0.008, durSec, c.vel * 0.72);
+          });
+        } else {
+          triggerChord(this.ctx, buses.chordBed, fb.chords, c.notes, time, durSec, c.vel * 0.62, tracker);
+        }
       }
     }
 
-    // Channel 5: Active Melodic / Walking / Funk Bass -> Dry Melodic Bus (Zero Delay)
+    // Channel 5: Active Stepwise Slash-Chord Bass (electric_bass_finger / acoustic_bass)
     if (ev.bass.length) {
       for (const b of ev.bass) {
-        playBass(this.ctx, buses.melodic, inst.bass, b.midi, time, b.durSteps * stepDur, b.vel, tracker);
+        const durSec = b.durSteps * stepDur;
+        if (!this._playSmplrNote(gm.bass, b.midi, time, durSec, b.vel * 0.90)) {
+          playBass(this.ctx, buses.melodic, fb.bass, b.midi, time, durSec, b.vel * 0.78, tracker);
+        }
       }
     }
 
-    // Channel 3: Rhythmic Arpeggiator -> Arp Sub-Bus (with subtle harp/harpsichord sheen)
+    // Channel 3: Rolling Broken-Chord Arpeggiator (orchestral_harp / acoustic_guitar_nylon / harpsichord)
     if (ev.arp.length) {
       for (const a of ev.arp) {
-        triggerArp(this.ctx, buses.arp, buses.delaySend, inst.arp, a.midi, time, a.durSteps * stepDur, a.vel, tracker);
+        const durSec = a.durSteps * stepDur;
+        if (!this._playSmplrNote(gm.arp, a.midi, time, durSec, a.vel * 0.72)) {
+          triggerArp(this.ctx, buses.arp, buses.delaySend, fb.arp, a.midi, time, durSec, a.vel * 0.45, tracker);
+        }
       }
     }
 
-    // Channel 1: Hero Lead -> Melodic Bus + Golden Sun Stereo Ping-Pong Delay Send
+    // Channel 1: Motif-Based Hero Lead (french_horn / trumpet / oboe / pan_flute)
     if (ev.lead.length) {
       for (const l of ev.lead) {
-        const voice = l.voiceOverride === 'bridge' && inst.bridgeLead ? inst.bridgeLead : inst.lead;
-        triggerLead(this.ctx, buses.melodic, buses.delaySend, voice, l.midi, time, l.durSteps * stepDur, l.vel, tracker);
+        const durSec = l.durSteps * stepDur;
+        const gmLead = l.voiceOverride === 'bridge' && gm.bridgeLead ? gm.bridgeLead : gm.lead;
+        if (!this._playSmplrNote(gmLead, l.midi, time, durSec, l.vel)) {
+          const fbVoice = l.voiceOverride === 'bridge' && fb.bridgeLead ? fb.bridgeLead : fb.lead;
+          triggerLead(this.ctx, buses.melodic, buses.delaySend, fbVoice, l.midi, time, durSec, l.vel * 0.72, tracker);
+        }
       }
     }
 
-    // Channel 2: Call-and-Response Counter-Melody (Bells / Chimes / PSG / Flute) -> Melodic + Delay Send
+    // Channel 2: Sparkling 3-Note Call-and-Response Counter-Melody (glockenspiel / tubular_bells / pan_flute)
     if (ev.counter && ev.counter.length) {
       for (const ct of ev.counter) {
-        triggerCounter(this.ctx, buses.melodic, buses.delaySend, inst.counter, ct.midi, time, ct.durSteps * stepDur, ct.vel, tracker);
+        const durSec = ct.durSteps * stepDur;
+        if (!this._playSmplrNote(gm.counter, ct.midi, time, durSec, ct.vel * 0.85)) {
+          triggerCounter(this.ctx, buses.melodic, buses.delaySend, fb.counter, ct.midi, time, durSec, ct.vel * 0.52, tracker);
+        }
       }
     }
 
-    // Channel 6: High-Impact Dry Drum Bus (+5dB hotter, zero delay) + 40ms Micro-Ducking on Ch 4!
+    // Channel 6: Hot Dry Drum Bus (+4dB, Zero Reverb) + Sampled Timpani + 40ms Micro-Ducking on Ch 4!
     if (ev.drums.length) {
       let shouldDuck = false;
       for (const d of ev.drums) {
-        playDrum(this.ctx, buses.drums, d.piece, time, d.vel, tracker, {
-          midi: d.midi,
-          isFill: Boolean(d.isFill),
-        });
+        const fillMult = d.isFill ? 1.26 : 1.0; // +2 dB transition fill boost
+        if (d.piece === 'timpani') {
+          const playedSampled = this._playSmplrNote('timpani', d.midi || 45, time, 0.55, Math.min(1.0, d.vel * fillMult));
+          if (!playedSampled) {
+            playDrum(this.ctx, buses.drums, 'timpani', time, d.vel, tracker, { midi: d.midi, isFill: Boolean(d.isFill) });
+          }
+        } else {
+          let playedSampledDrum = false;
+          if (this.drumMachineReady && this.drumMachine && this.drumPadMap) {
+            const pad = this.drumPadMap[d.piece];
+            if (pad) {
+              try {
+                const midiVel = Math.max(45, Math.min(127, Math.round(d.vel * fillMult * 120)));
+                this.drumMachine.start({ note: pad, time, velocity: midiVel });
+                playedSampledDrum = true;
+              } catch {
+                // Fall back cleanly
+              }
+            }
+          }
+          // Layer tight phone-speaker punch on kick/snare (or full procedural kit when offline)
+          const synthVel = playedSampledDrum ? (d.piece === 'kick' || d.piece === 'snare' || d.piece === 'marchSnare' ? d.vel * 0.42 : 0) : d.vel;
+          if (synthVel > 0) {
+            playDrum(this.ctx, buses.drums, d.piece, time, synthVel, tracker, { midi: d.midi, isFill: Boolean(d.isFill) });
+          }
+        }
+
         if (d.piece === 'kick' || d.piece === 'snare' || d.piece === 'marchSnare' || (d.piece === 'timpani' && d.vel >= 0.72)) {
           shouldDuck = true;
         }
       }
       if (shouldDuck && this.master) {
-        this.master.duckChordBed(time, 0.748); // Transparent 40ms -2.5 dB dip on Harmonic Bed
+        this.master.duckChordBed(time, 0.748);
       }
     }
 
-    // Town DNA Signature Landmark Foley SFX (fires once every 8–12 bars on Foley bus when enabled)
+    // Town DNA Signature Landmark Foley SFX (once every 8–12 bars on Foley bus when enabled)
     if (ev.sfx && this.foleyEnabled && this.master) {
       triggerSignatureSfx(this.ctx, this.master.foleyInput, ev.sfx, time, tracker);
     }
 
     // Beat LED & 32-Bar Section Readout Callback
     const spb = track.stepsPerBar || 16;
-    const beatStride = spb === 12 ? 4 : 4; // Quarter-note pulse in 3/4 & 4/4
+    const beatStride = 4;
     if (stepIdx % beatStride === 0 && typeof this.onBeat === 'function') {
       const delayMs = Math.max(0, (time - this.ctx.currentTime) * 1000);
       const barZeroIdx = Math.floor(stepIdx / spb);
