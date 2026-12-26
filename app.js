@@ -1020,7 +1020,8 @@ function clearPowerTimers() {
 /**
  * Turning ON (OFF -> BOOTING -> ON):
  * Runs synchronously inside PWR button's pointerdown/click gesture so iOS Safari
- * unlocks Web Audio immediately and plays the 16-bit GBA startup chime cleanly.
+ * unlocks Web Audio immediately and plays the 16-bit GBA startup chime cleanly,
+ * while preloading the real GM sampled orchestral instruments via smplr.
  */
 function powerOnSequence() {
   clearPowerTimers();
@@ -1039,19 +1040,38 @@ function powerOnSequence() {
   els.shell.dataset.power = 'booting';
   els.btnPower.setAttribute('aria-pressed', 'true');
   els.recBadgeText.textContent = 'BOOT';
-  els.bezelReadout.textContent = 'BOOTING...';
+  els.bezelReadout.textContent = 'LOADING SOUNDFONT...';
 
   hideAllLcdViews();
   bootScreen.syncPaletteFromCss();
+  bootScreen.setLoadProgress(0.05, 'LOADING SOUNDFONT...');
   bootScreen.renderFrame(0);
   els.bootView.hidden = false;
+
+  engine.onSoundfontProgress = ({ progress, label }) => {
+    bootScreen.setLoadProgress(progress, label);
+    if (state.powerState === 'BOOTING') {
+      els.bezelReadout.textContent = label;
+    }
+  };
 
   // 0.0s – 0.2s: Brief horizontal LCD polarization flash
   triggerPowerFlash('flash-on', 220);
 
-  // 2.2s: Boot completes -> transition cleanly into NOW_PLAYING + Beat-1 soundtrack & foley!
-  bootCompleteTimer = setTimeout(() => {
+  // Kick off smplr GM Soundfont preload in parallel with the 2.2s boot animation (capped cleanly so offline boots fast)
+  const bootStation = getCurrentStation();
+  const bootSeed = getActiveSeed(bootStation);
+  const soundfontReadyPromise = engine
+    .preloadSoundfontsForStation(bootStation, bootSeed, 2400)
+    .catch(() => false);
+
+  // 2.2s minimum boot animation + wait for priority soundfonts (max +0.3s extra) -> NOW_PLAYING on Beat 1!
+  bootCompleteTimer = setTimeout(async () => {
     bootCompleteTimer = null;
+    await Promise.race([
+      soundfontReadyPromise,
+      new Promise((resolve) => setTimeout(resolve, 450)),
+    ]);
     if (state.powerState !== 'BOOTING') return;
 
     state.powerState = 'ON';
