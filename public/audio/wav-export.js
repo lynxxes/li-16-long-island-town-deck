@@ -129,7 +129,9 @@ export async function export30sWav(station, seedNumber, foleyEnabled = true, fol
       }
       if (ev.counter) {
         for (const ct of ev.counter) {
-          triggerCounter(offlineCtx, master.musicInput, master.delaySendInput, inst.counter, ct.midi, playTime, ct.durSteps * stepDur, ct.vel, null);
+          const counterVoice = ct.gmOverride || inst.counter;
+          const counterVel = ct.isRegionalLeitmotif ? ct.vel * 0.85 : ct.vel;
+          triggerCounter(offlineCtx, master.musicInput, master.delaySendInput, counterVoice, ct.midi, playTime, ct.durSteps * stepDur, counterVel, null);
         }
       }
       if (ev.drums.length) {
