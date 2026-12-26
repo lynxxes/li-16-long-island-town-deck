@@ -1647,6 +1647,7 @@ export function triggerChord(ctx, chordBedDest, voice, notes, time, dur, vel, tr
 export function triggerLead(ctx, melodicDest, delaySend, voice, midi, time, dur, vel, tracker) {
   switch (voice) {
     case 'hoenn_trumpet':
+    case 'trumpet':
     case 'brassLead':
     case 'heroicBrassFlute':
       playGbaBrass(ctx, melodicDest, delaySend, midi, time, dur, vel, 'hoenn_trumpet', tracker);
@@ -1665,7 +1666,24 @@ export function triggerLead(ctx, melodicDest, delaySend, voice, midi, time, dur,
       playGbaWoodwind(ctx, melodicDest, delaySend, midi, time, dur, vel, 'oboe', -0.06, tracker);
       break;
     case 'rhodes_lead':
-      playGbaRhodes(ctx, melodicDest, [midi, midi - 12], time, dur, vel * 1.15, false, tracker);
+    case 'rhodes':
+    case 'electric_piano_1':
+      playGbaRhodes(ctx, melodicDest, [midi, midi - 12], time, dur, vel * 1.12, false, tracker);
+      break;
+    case 'guitar':
+    case 'acoustic_guitar_nylon':
+      playGbaPluck(ctx, melodicDest, delaySend, midi, time, dur, vel * 1.12, 'guitar', 0.08, tracker);
+      break;
+    case 'harpsichord':
+      playGbaPluck(ctx, melodicDest, delaySend, midi, time, dur, vel * 1.05, 'harpsichord', -0.08, tracker);
+      break;
+    case 'harp':
+    case 'orchestral_harp':
+      playGbaPluck(ctx, melodicDest, delaySend, midi, time, dur, vel * 1.08, 'harp', 0.05, tracker);
+      break;
+    case 'strings':
+    case 'string_ensemble_1':
+      playGbaStrings(ctx, melodicDest, [midi], time, dur, vel * 1.25, tracker);
       break;
     case 'marimba':
       playGbaPluck(ctx, melodicDest, delaySend, midi, time, dur, vel, 'marimba', 0.06, tracker);
@@ -1675,10 +1693,12 @@ export function triggerLead(ctx, melodicDest, delaySend, voice, midi, time, dur,
       playGbaPluck(ctx, melodicDest, delaySend, midi, time, dur, vel, 'steel_drum', 0.08, tracker);
       break;
     case 'gba_bells':
+    case 'glockenspiel':
     case 'celesta':
       playGbaBells(ctx, melodicDest, delaySend, midi, time, dur, vel, 'crystal', 0.12, tracker);
       break;
     case 'gba_chimes':
+    case 'tubular_bells':
       playGbaChimes(ctx, melodicDest, delaySend, midi, time, dur, vel, -0.1, tracker);
       break;
     case 'gba_psg':
@@ -1692,10 +1712,30 @@ export function triggerLead(ctx, melodicDest, delaySend, voice, midi, time, dur,
 export function triggerCounter(ctx, melodicDest, delaySend, voice, midi, time, dur, vel, tracker) {
   switch (voice) {
     case 'gba_bells':
+    case 'glockenspiel':
       playGbaBells(ctx, melodicDest, delaySend, midi, time, dur, vel, 'glockenspiel', 0.30, tracker);
       break;
     case 'gba_chimes':
+    case 'tubular_bells':
       playGbaChimes(ctx, melodicDest, delaySend, midi, time, dur, vel, -0.28, tracker);
+      break;
+    case 'harp':
+    case 'orchestral_harp':
+      playGbaPluck(ctx, melodicDest, delaySend, midi, time, dur, vel * 0.92, 'harp', -0.28, tracker);
+      break;
+    case 'harpsichord':
+      playGbaPluck(ctx, melodicDest, delaySend, midi, time, dur, vel * 0.86, 'harpsichord', 0.26, tracker);
+      break;
+    case 'oboe':
+      playGbaWoodwind(ctx, melodicDest, delaySend, midi, time, dur, vel * 0.84, 'oboe', -0.26, tracker);
+      break;
+    case 'trumpet':
+    case 'hoenn_trumpet':
+      playGbaBrass(ctx, melodicDest, delaySend, midi, time, dur, vel * 0.78, 'hoenn_trumpet', tracker);
+      break;
+    case 'strings':
+    case 'string_ensemble_1':
+      playGbaStrings(ctx, melodicDest, [midi], time, dur, vel * 0.95, tracker);
       break;
     case 'gba_psg':
       playGbaPsg(ctx, melodicDest, delaySend, midi, time, dur, vel, -0.28, tracker);

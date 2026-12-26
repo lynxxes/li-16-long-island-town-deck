@@ -491,7 +491,9 @@ export class TownDeckEngine {
     const track = composeTrack(station, seedNumber);
     const prioritySet = new Set([
       track.gmInstruments.lead,
+      track.gmInstruments.bridgeLead,
       track.gmInstruments.counter,
+      track.gmInstruments.leitmotif,
       track.gmInstruments.arp,
       track.gmInstruments.chords,
       track.gmInstruments.bass,
@@ -668,9 +670,15 @@ export class TownDeckEngine {
     return {
       bpm: track.bpm,
       keyName: track.keyName,
+      keyIndex: track.keyIndex,
       meterLabel: track.meterLabel,
       totalBars: track.totalBars,
       progressionId: track.progressionId,
+      grooveId: track.grooveId,
+      contourId: track.contourId,
+      pairingId: track.pairingId,
+      regionId: track.regionId,
+      feelId: track.feelId,
       dna: track.dna,
     };
   }
@@ -779,7 +787,7 @@ export class TownDeckEngine {
     // Ensure any station-needed GM Soundfonts are requested if online
     if (this.smplrMod) {
       const gm = this.currentTrack.gmInstruments;
-      for (const name of [gm.lead, gm.bridgeLead, gm.counter, gm.arp, gm.chords, gm.bass, 'timpani']) {
+      for (const name of [gm.lead, gm.bridgeLead, gm.counter, gm.leitmotif, gm.arp, gm.chords, gm.bass, 'timpani']) {
         if (name && GM_BANK_SPEC[name]) this._loadSingleGmInstrument(name);
       }
     }
@@ -933,12 +941,16 @@ export class TownDeckEngine {
       }
     }
 
-    // Channel 2: Sparkling 3-Note Call-and-Response Counter-Melody (glockenspiel / tubular_bells / pan_flute)
+    // Channel 2: Sparkling Call-and-Response Counter-Melody + Bars 15–16 Regional Leitmotif Echo
     if (ev.counter && ev.counter.length) {
       for (const ct of ev.counter) {
         const durSec = ct.durSteps * stepDur;
-        if (!this._playSmplrNote(gm.counter, ct.midi, time, durSec, ct.vel * 0.85)) {
-          triggerCounter(this.ctx, buses.melodic, buses.delaySend, fb.counter, ct.midi, time, durSec, ct.vel * 0.52, tracker);
+        const gmCounter = ct.gmOverride || gm.counter;
+        const fbCounter = ct.gmOverride || fb.counter;
+        const smplrScale = ct.isRegionalLeitmotif ? 0.78 : 0.85;
+        const fbScale = ct.isRegionalLeitmotif ? 0.48 : 0.52;
+        if (!this._playSmplrNote(gmCounter, ct.midi, time, durSec, ct.vel * smplrScale)) {
+          triggerCounter(this.ctx, buses.melodic, buses.delaySend, fbCounter, ct.midi, time, durSec, ct.vel * fbScale, tracker);
         }
       }
     }
