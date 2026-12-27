@@ -124,6 +124,26 @@ function buildSilentWavDataUri() {
 
 const SILENT_WAV_DATA_URI = typeof window !== 'undefined' ? buildSilentWavDataUri() : '';
 
+// Inline Web Worker clock (50ms tick) — resists iOS Safari background timer throttling
+const SCHEDULER_WORKER_SOURCE = `
+let timerId = null;
+self.onmessage = function (e) {
+  const msg = e.data || {};
+  if (msg.cmd === 'start') {
+    const intervalMs = typeof msg.intervalMs === 'number' ? msg.intervalMs : 50;
+    if (timerId !== null) clearInterval(timerId);
+    timerId = setInterval(function () {
+      self.postMessage('tick');
+    }, intervalMs);
+  } else if (msg.cmd === 'stop') {
+    if (timerId !== null) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+  }
+};
+`;
+
 export class TownDeckEngine {
   constructor() {
     this.ctx = null;
@@ -153,12 +173,17 @@ export class TownDeckEngine {
     this.silentAudio = null;
     this.iosPlaybackActive = false;
     this.needsIosReengage = false;
+    this.isPageHidden = typeof document !== 'undefined' ? Boolean(document.hidden) : false;
+
+    // Inline Web Worker sequencer clock (with graceful fallback timer)
+    this.schedulerWorker = null;
+    this.schedulerWorkerUrl = null;
+    this.schedulerFallbackTimer = null;
 
     // Session-isolated fallback voice tracking
     this.sessionBuses = null;
     this.activeVoices = new Set();
     this.bootVoices = new Set();
-    this.schedulerTimer = null;
     this.currentStep = 0;
     this.nextStepTime = 0;
 
@@ -247,12 +272,18 @@ export class TownDeckEngine {
   }
 
   onVisibilityHidden() {
+    this.isPageHidden = true;
     if (this.iosPlaybackActive) {
       this.needsIosReengage = true;
+    }
+    // Immediately pre-fill the 1.5s Web Audio hardware lookahead buffer BEFORE iOS throttles background timers
+    if (this.isPlaying) {
+      this._scheduleLookahead();
     }
   }
 
   onVisibilityVisible() {
+    this.isPageHidden = false;
     if (!this.iosPlaybackActive) return;
 
     if (typeof navigator !== 'undefined' && 'audioSession' in navigator && navigator.audioSession) {
@@ -272,7 +303,7 @@ export class TownDeckEngine {
       }
     }
 
-    if (this.silentAudio && this.silentAudio.paused) {
+    if (this.isPlaying && this.silentAudio && this.silentAudio.paused) {
       try {
         const p = this.silentAudio.play();
         if (p && typeof p.catch === 'function') {
@@ -283,6 +314,10 @@ export class TownDeckEngine {
       } catch {
         this.needsIosReengage = true;
       }
+    }
+
+    if (this.isPlaying) {
+      this._scheduleLookahead();
     }
   }
 
@@ -618,6 +653,7 @@ export class TownDeckEngine {
     this.releaseIosAudioSession();
     this._stopAllSmplrVoices();
     this._disposeSession();
+    this._terminateSchedulerWorker();
 
     const oldBoot = this.bootVoices;
     this.bootVoices = new Set();
@@ -684,14 +720,88 @@ export class TownDeckEngine {
   }
 
   // =========================================================================
+  // INLINE BLOB WEB WORKER CLOCK (50ms TICK, iOS BACKGROUND-RESISTANT)
+  // =========================================================================
+
+  _ensureSchedulerWorker() {
+    if (this.schedulerWorker) return this.schedulerWorker;
+    if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
+      return null;
+    }
+    try {
+      const blob = new Blob([SCHEDULER_WORKER_SOURCE], { type: 'application/javascript' });
+      const url = URL.createObjectURL(blob);
+      const worker = new Worker(url);
+      worker.onmessage = (e) => {
+        if (e.data === 'tick') {
+          this._scheduleLookahead();
+        }
+      };
+      worker.onerror = () => {
+        // If worker ever errors, seamlessly fall back to a 50ms timer so audio never dies
+        this._terminateSchedulerWorker();
+        if (this.isPlaying && !this.schedulerFallbackTimer) {
+          this.schedulerFallbackTimer = setInterval(() => this._scheduleLookahead(), 50);
+        }
+      };
+      this.schedulerWorker = worker;
+      this.schedulerWorkerUrl = url;
+      return worker;
+    } catch {
+      return null;
+    }
+  }
+
+  _startSchedulerClock() {
+    this._stopSchedulerClock();
+    const worker = this._ensureSchedulerWorker();
+    if (worker) {
+      worker.postMessage({ cmd: 'start', intervalMs: 50 });
+    } else {
+      this.schedulerFallbackTimer = setInterval(() => this._scheduleLookahead(), 50);
+    }
+  }
+
+  _stopSchedulerClock() {
+    if (this.schedulerWorker) {
+      try {
+        this.schedulerWorker.postMessage({ cmd: 'stop' });
+      } catch {
+        // Ignore
+      }
+    }
+    if (this.schedulerFallbackTimer) {
+      clearInterval(this.schedulerFallbackTimer);
+      this.schedulerFallbackTimer = null;
+    }
+  }
+
+  _terminateSchedulerWorker() {
+    this._stopSchedulerClock();
+    if (this.schedulerWorker) {
+      try {
+        this.schedulerWorker.terminate();
+      } catch {
+        // Ignore
+      }
+      this.schedulerWorker = null;
+    }
+    if (this.schedulerWorkerUrl) {
+      try {
+        URL.revokeObjectURL(this.schedulerWorkerUrl);
+      } catch {
+        // Ignore
+      }
+      this.schedulerWorkerUrl = null;
+    }
+  }
+
+  // =========================================================================
   // SESSION ISOLATION & REAL-TIME 6-CHANNEL SCHEDULER
   // =========================================================================
 
   _disposeSession() {
-    if (this.schedulerTimer) {
-      clearInterval(this.schedulerTimer);
-      this.schedulerTimer = null;
-    }
+    this._stopSchedulerClock();
 
     if (this.foleyHandle) {
       this.foleyHandle.stop();
@@ -784,6 +894,20 @@ export class TownDeckEngine {
     this.ensureContext();
     this._disposeSession();
 
+    // Keep iOS Lock Screen silent media session active while playing
+    if (this.iosPlaybackActive && this.silentAudio && this.silentAudio.paused) {
+      try {
+        const p = this.silentAudio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            this.needsIosReengage = true;
+          });
+        }
+      } catch {
+        this.needsIosReengage = true;
+      }
+    }
+
     // Ensure any station-needed GM Soundfonts are requested if online
     if (this.smplrMod) {
       const gm = this.currentTrack.gmInstruments;
@@ -802,7 +926,7 @@ export class TownDeckEngine {
     this._syncFoleySession();
 
     this._scheduleLookahead();
-    this.schedulerTimer = setInterval(() => this._scheduleLookahead(), 25);
+    this._startSchedulerClock();
 
     return this.currentTrack;
   }
@@ -819,6 +943,14 @@ export class TownDeckEngine {
   stop() {
     this.isPlaying = false;
     this._disposeSession();
+    // Pause silent keepalive audio so iOS Lock Screen reflects paused state cleanly
+    if (this.silentAudio && !this.silentAudio.paused) {
+      try {
+        this.silentAudio.pause();
+      } catch {
+        // Ignore
+      }
+    }
   }
 
   setFoleyEnabled(enabled) {
@@ -870,23 +1002,46 @@ export class TownDeckEngine {
   _scheduleLookahead() {
     if (!this.isPlaying || !this.currentTrack || !this.ctx || !this.sessionBuses) return;
 
-    const lookaheadSec = 0.115;
-    const stepDur = 60 / this.currentTrack.bpm / 4;
+    if (this.ctx.state === 'suspended') {
+      try {
+        const res = this.ctx.resume();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {
+        // Ignore
+      }
+    }
 
-    while (this.nextStepTime < this.ctx.currentTime + lookaheadSec) {
+    const isHidden =
+      (typeof document !== 'undefined' && Boolean(document.hidden)) || this.isPageHidden;
+    // Dynamic Background Lookahead: 0.15s screen-on, 1.5s when iPhone screen is locked/hidden
+    const lookaheadSec = isHidden ? 1.5 : 0.15;
+    const now = this.ctx.currentTime;
+
+    // Anti-Burst Catch-Up Guard: if we wake up after a gap > 1.5s, reset cleanly
+    // instead of dumping piled-up missed notes into a burst!
+    if (now - this.nextStepTime > 1.5) {
+      this.nextStepTime = now + 0.05;
+    }
+
+    const stepDur = 60 / this.currentTrack.bpm / 4;
+    let scheduledCount = 0;
+    const maxStepsPerTick = 64;
+
+    while (this.nextStepTime < now + lookaheadSec && scheduledCount < maxStepsPerTick) {
       const stepIdx = this.currentStep;
       const isOffSixteenth = stepIdx % 2 === 1;
       const swingShift = isOffSixteenth ? stepDur * this.currentTrack.swing * 0.65 : 0;
-      const playTime = this.nextStepTime + swingShift;
+      const playTime = Math.max(now + 0.005, this.nextStepTime + swingShift);
 
-      this._triggerStep(stepIdx, playTime, stepDur);
+      this._triggerStep(stepIdx, playTime, stepDur, isHidden);
 
       this.nextStepTime += stepDur;
       this.currentStep = (this.currentStep + 1) % this.currentTrack.totalSteps;
+      scheduledCount++;
     }
   }
 
-  _triggerStep(stepIdx, time, stepDur) {
+  _triggerStep(stepIdx, time, stepDur, isHidden = false) {
     const track = this.currentTrack;
     const ev = track.steps[stepIdx];
     const buses = this.sessionBuses;
@@ -1000,7 +1155,9 @@ export class TownDeckEngine {
       triggerSignatureSfx(this.ctx, this.master.foleyInput, ev.sfx, time, tracker);
     }
 
-    // Beat LED & 32-Bar Section Readout Callback
+    // Beat LED & 32-Bar Section Readout Callback (skip DOM timers completely while screen is locked/hidden!)
+    if (isHidden) return;
+
     const spb = track.stepsPerBar || 16;
     const beatStride = 4;
     if (stepIdx % beatStride === 0 && typeof this.onBeat === 'function') {
@@ -1010,7 +1167,7 @@ export class TownDeckEngine {
       const bar = barZeroIdx + 1;
       const section = barZeroIdx < 8 ? 'A' : barZeroIdx < 16 ? "A'" : barZeroIdx < 24 ? 'B' : 'CLX';
       setTimeout(() => {
-        if (this.isPlaying && this.onBeat) {
+        if (this.isPlaying && this.onBeat && !(typeof document !== 'undefined' && document.hidden)) {
           this.onBeat({
             beat: beatInBar,
             bar,

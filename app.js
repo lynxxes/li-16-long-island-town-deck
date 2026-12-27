@@ -305,7 +305,7 @@ const spectrumViz = new SpectrumVisualizer(els.vizCanvas);
 
 let beatFlashTimer = null;
 engine.onBeat = ({ beat, bar, totalBars = 32, section, meter = '4/4' }) => {
-  if (state.powerState !== 'ON') return;
+  if (state.powerState !== 'ON' || document.hidden) return;
   els.ledBeat.classList.add('lit');
   els.ledBeat.classList.toggle('beat-one', beat === 0);
   if (beatFlashTimer) clearTimeout(beatFlashTimer);
@@ -335,6 +335,11 @@ function startTypewriter(text) {
     typewriterTimer = null;
   }
   fullFlavorText = text;
+  if (document.hidden) {
+    els.rpgFlavor.textContent = fullFlavorText;
+    els.rpgCursor.classList.add('visible');
+    return;
+  }
   els.rpgFlavor.textContent = '';
   els.rpgCursor.classList.remove('visible');
 
@@ -453,6 +458,104 @@ function updateSeedBadge(station, seed) {
   els.statusSeed.textContent = `${formatSeedCode(seed)}${isLocked ? '★' : ''}`;
 }
 
+// =========================================================================
+// NATIVE iOS LOCK SCREEN CONTROLS (navigator.mediaSession)
+// =========================================================================
+function updateMediaSession() {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !navigator.mediaSession) {
+    return;
+  }
+
+  if (state.powerState === 'OFF') {
+    try {
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.playbackState = 'none';
+    } catch {
+      // Ignore unsupported mediaSession mutations
+    }
+    return;
+  }
+
+  const station = getCurrentStation();
+  const biome = BIOMES[station.biome] || BIOMES.south_shore_bay;
+
+  if (typeof MediaMetadata !== 'undefined') {
+    let artwork = [];
+    try {
+      artwork = [
+        { src: new URL('./icon-192.png', window.location.href).href, sizes: '192x192', type: 'image/png' },
+        { src: new URL('./icon-512.png', window.location.href).href, sizes: '512x512', type: 'image/png' },
+      ];
+    } catch {
+      artwork = [];
+    }
+
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: station.name,
+        artist: 'LI-16 Town Deck',
+        album: `${station.county} • ${biome.name}`,
+        artwork,
+      });
+    } catch {
+      // Ignore
+    }
+  }
+
+  try {
+    navigator.mediaSession.playbackState = engine.isPlaying ? 'playing' : 'paused';
+  } catch {
+    // Ignore
+  }
+}
+
+function registerMediaSessionHandlers() {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !navigator.mediaSession) {
+    return;
+  }
+  const safeSetHandler = (action, fn) => {
+    try {
+      navigator.mediaSession.setActionHandler(action, fn);
+    } catch {
+      // Action not supported on this browser version
+    }
+  };
+
+  safeSetHandler('play', () => {
+    if (state.powerState === 'OFF') {
+      powerOnSequence();
+      return;
+    }
+    if (state.powerState === 'ON' && !engine.isPlaying) {
+      engine.reengageIosAudioIfNeeded();
+      const station = getCurrentStation();
+      engine.loadAndPlay(station, getActiveSeed(station), true);
+      updateTransportUI();
+    }
+  });
+
+  safeSetHandler('pause', () => {
+    if (engine.isPlaying) {
+      engine.stop();
+      updateTransportUI();
+    }
+  });
+
+  safeSetHandler('previoustrack', () => {
+    if (state.powerState === 'ON') {
+      engine.reengageIosAudioIfNeeded();
+      tuneRelativeInFilter(-1, true);
+    }
+  });
+
+  safeSetHandler('nexttrack', () => {
+    if (state.powerState === 'ON') {
+      engine.reengageIosAudioIfNeeded();
+      tuneRelativeInFilter(+1, true);
+    }
+  });
+}
+
 function updateTransportUI() {
   const playing = engine.isPlaying;
   els.btnPlay.classList.toggle('is-playing', playing);
@@ -463,6 +566,7 @@ function updateTransportUI() {
     els.bezelReadout.textContent = 'READY • 32 BARS';
     els.ledBeat.classList.remove('lit', 'beat-one');
   }
+  updateMediaSession();
 }
 
 function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
@@ -511,13 +615,13 @@ function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
   updateTransportUI();
 }
 
-function tuneRelativeInFilter(delta) {
+function tuneRelativeInFilter(delta, forcePlay = false) {
   const list = getFilteredStationsForTab(state.activeFilterTabIdx);
   if (!list.length) return;
   const curr = getCurrentStation();
   const pos = list.findIndex((s) => s.id === curr.id);
   const nextPos = pos === -1 ? 0 : (pos + delta + list.length) % list.length;
-  selectStation(list[nextPos].index, true, false);
+  selectStation(list[nextPos].index, true, forcePlay);
 }
 
 function adjustFoleyVolume(deltaPct) {
@@ -1114,6 +1218,7 @@ function powerOffSequence() {
 
   // Quick 150ms horizontal LCD shutoff collapse before resting in dark unlit glass state
   triggerPowerFlash('flash-off', 165);
+  updateMediaSession();
 
   shutoffHideTimer = setTimeout(() => {
     shutoffHideTimer = null;
@@ -1145,6 +1250,7 @@ function enterStrictOffState() {
   els.bezelReadout.textContent = 'POWER OFF';
   els.recBadgeText.textContent = 'OFF';
   hideAllLcdViews();
+  updateMediaSession();
 }
 
 // =========================================================================
@@ -1586,13 +1692,16 @@ els.btnPower.addEventListener('click', () => {
   }
 });
 
-// Cleanly handle switching away from & returning to the iOS PWA
+// Freeze GPU/canvas loops & switch Web Audio lookahead to 1.5s when screen locks / hides
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') {
+  if (document.hidden) {
+    stopVisualLoop();
     engine.onVisibilityHidden();
-  } else if (document.visibilityState === 'visible') {
+  } else {
+    startVisualLoop();
     if (state.powerState !== 'OFF') {
       engine.onVisibilityVisible();
+      updateMediaSession();
     }
   }
 });
@@ -1643,10 +1752,28 @@ window.addEventListener('keyup', (e) => {
 });
 
 // =========================================================================
-// 60FPS ANIMATION LOOP (BOOT LOGO / 128×64 1-BIT SPRITE + LIVE SPECTRUM)
+// 60FPS ANIMATION LOOP (PAUSES COMPLETELY ON document.hidden TO PREVENT iOS SUSPENSION)
 // =========================================================================
+let visualRafId = null;
 let lastFrame = performance.now();
+
+function stopVisualLoop() {
+  if (visualRafId !== null) {
+    cancelAnimationFrame(visualRafId);
+    visualRafId = null;
+  }
+  if (beatFlashTimer) {
+    clearTimeout(beatFlashTimer);
+    beatFlashTimer = null;
+  }
+  finishTypewriterImmediately();
+}
+
 function tick(now) {
+  if (document.hidden) {
+    visualRafId = null;
+    return;
+  }
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
 
@@ -1658,7 +1785,13 @@ function tick(now) {
     spectrumViz.render(dt, engine.getAnalyser(), engine.isPlaying);
   }
 
-  requestAnimationFrame(tick);
+  visualRafId = requestAnimationFrame(tick);
+}
+
+function startVisualLoop() {
+  if (document.hidden || visualRafId !== null) return;
+  lastFrame = performance.now();
+  visualRafId = requestAnimationFrame(tick);
 }
 
 // =========================================================================
@@ -1666,8 +1799,9 @@ function tick(now) {
 // =========================================================================
 applyCurrentTheme();
 els.spriteViewport.classList.toggle('pixel-grid-on', state.pixelGridOn);
+registerMediaSessionHandlers();
 enterStrictOffState();
-requestAnimationFrame(tick);
+startVisualLoop();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
