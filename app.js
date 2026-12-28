@@ -97,7 +97,7 @@ const MAIN_MENU_ITEMS = [
   {
     id: 'WORKSHOP',
     label: 'WORKSHOP',
-    desc: 'Cycle 25 unified hardware & LCD themes (plus mix & match).',
+    desc: `Cycle ${UNIFIED_THEMES.length} unified hardware & LCD themes (plus mix & match).`,
   },
   {
     id: 'SOUND_FOLEY',

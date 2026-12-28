@@ -1323,8 +1323,9 @@ body {
 }
 
 /* ==========================================================================
-   HARDWARE MATERIAL FINISH SHADERS
-   (matte_grain | translucent_shell | brushed_metal | wood_trim)
+   HARDWARE MATERIAL FINISH SHADERS (9 Material Finishes)
+   matte_grain | translucent_shell | brushed_metal | wood_trim
+   carbon_weave | hammertone | iridescent_pearl | terrazzo_speckle | blueprint_grid
    ========================================================================== */
 
 /* Translucent Polycarbonate Shell: subtle internal PCB traces & battery bay */
@@ -1400,9 +1401,97 @@ body {
   border-right: 1px solid rgba(0, 0, 0, 0.45);
 }
 
+/* Carbon Weave: stealth motorsport diagonal carbon-fiber twill with satin sheen */
+.handheld-shell[data-material='carbon_weave'] .atomic-internals {
+  opacity: 1;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, transparent 40%, rgba(255, 255, 255, 0.04) 64%, rgba(0, 0, 0, 0.22) 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.055) 0 2px,
+      rgba(0, 0, 0, 0.24) 2px 4px,
+      transparent 4px 8px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.045) 0 2px,
+      rgba(0, 0, 0, 0.20) 2px 4px,
+      transparent 4px 8px
+    );
+}
+
+.handheld-shell[data-material='carbon_weave'] .chassis-grain {
+  opacity: 0.06;
+}
+
+/* Hammertone Enamel: vintage 1970s oscilloscope crinkled powder-coat metal */
+.handheld-shell[data-material='hammertone'] .atomic-internals {
+  opacity: 1;
+  background:
+    radial-gradient(circle at 25% 30%, rgba(255, 255, 255, 0.08) 0 2px, rgba(0, 0, 0, 0.14) 3px, transparent 5px),
+    radial-gradient(circle at 75% 70%, rgba(255, 255, 255, 0.06) 0 2.5px, rgba(0, 0, 0, 0.12) 4px, transparent 6px),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, transparent 45%, rgba(0, 0, 0, 0.18) 100%);
+  background-size: 14px 14px, 19px 19px, 100% 100%;
+}
+
+.handheld-shell[data-material='hammertone'] .chassis-grain {
+  opacity: 0.24;
+}
+
+/* Iridescent Pearl: Game Boy Color chameleon holographic pearl shell sheen */
+.handheld-shell[data-material='iridescent_pearl'] .atomic-internals {
+  opacity: 1;
+  background:
+    linear-gradient(
+      132deg,
+      rgba(122, 245, 224, 0.26) 0%,
+      rgba(255, 255, 255, 0.22) 22%,
+      rgba(196, 152, 255, 0.24) 46%,
+      rgba(255, 168, 210, 0.22) 68%,
+      rgba(148, 228, 255, 0.22) 100%
+    ),
+    radial-gradient(ellipse at 22% 18%, rgba(255, 255, 255, 0.34) 0%, transparent 48%);
+}
+
+.handheld-shell[data-material='iridescent_pearl'] .chassis-grain {
+  opacity: 0.08;
+}
+
+/* Terrazzo Speckle: artisan coastal recycled polymer with mineral flecks */
+.handheld-shell[data-material='terrazzo_speckle'] .atomic-internals {
+  opacity: 1;
+  background:
+    radial-gradient(circle at 14% 22%, rgba(44, 38, 32, 0.22) 0 1.4px, transparent 1.7px),
+    radial-gradient(circle at 68% 36%, rgba(196, 92, 56, 0.24) 0 1.6px, transparent 2px),
+    radial-gradient(circle at 42% 76%, rgba(72, 110, 88, 0.22) 0 1.5px, transparent 1.9px),
+    radial-gradient(circle at 84% 82%, rgba(255, 252, 244, 0.42) 0 1.3px, transparent 1.7px),
+    radial-gradient(circle at 28% 54%, rgba(52, 46, 40, 0.16) 0 1.1px, transparent 1.5px);
+  background-size: 46px 46px, 62px 62px, 54px 54px, 40px 40px, 72px 72px;
+}
+
+.handheld-shell[data-material='terrazzo_speckle'] .chassis-grain {
+  opacity: 0.19;
+}
+
+/* Blueprint Grid: Grumman aerospace technical drafting shell with precision grid */
+.handheld-shell[data-material='blueprint_grid'] .atomic-internals {
+  opacity: 1;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 47px, rgba(255, 255, 255, 0.10) 47px 48px),
+    repeating-linear-gradient(0deg, transparent 0 47px, rgba(255, 255, 255, 0.10) 47px 48px),
+    repeating-linear-gradient(90deg, transparent 0 11px, rgba(255, 255, 255, 0.038) 11px 12px),
+    repeating-linear-gradient(0deg, transparent 0 11px, rgba(255, 255, 255, 0.038) 11px 12px),
+    linear-gradient(145deg, rgba(130, 210, 255, 0.12) 0%, transparent 45%, rgba(0, 0, 0, 0.18) 100%);
+}
+
+.handheld-shell[data-material='blueprint_grid'] .chassis-grain {
+  opacity: 0.08;
+}
+
 /* ==========================================================================
-   LCD SCREEN DISPLAY SHADERS
-   (ips_crisp | dmg_dotmatrix | crt_scanline | eink_paper | vfd_glow)
+   LCD SCREEN DISPLAY SHADERS (10 Creative Display Technologies)
+   ips_crisp | dmg_dotmatrix | crt_scanline | eink_paper | vfd_glow
+   amber_plasma | radar_scope | blueprint_lcd | subpixel_rgb | thermal_oled
    ========================================================================== */
 
 .handheld-shell[data-screen='ips_crisp'] .lcd-scanlines {
@@ -1464,6 +1553,115 @@ body {
 
 .handheld-shell[data-screen='vfd_glow'] .lcd-scanlines {
   opacity: 0.38;
+}
+
+/* 1980s Gas-Plasma Matrix: fine luminous plasma cell grid + hot amber discharge bloom */
+.handheld-shell[data-screen='amber_plasma'] .lcd-screen {
+  box-shadow:
+    inset 0 0 24px rgba(0, 0, 0, 0.86),
+    inset 0 0 8px var(--scr-glow),
+    0 0 20px var(--scr-glow);
+  text-shadow: 0 0 7px var(--scr-glow);
+}
+
+.handheld-shell[data-screen='amber_plasma'] .lcd-scanlines {
+  opacity: 0.56;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.34) 0 1px, transparent 1px 2.5px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+}
+
+.handheld-shell[data-screen='amber_plasma'] #sprite-canvas {
+  filter: drop-shadow(0 0 3px var(--scr-glow));
+}
+
+/* Maritime / Aviation Radar Scope: subtle range rings & phosphor reticle */
+.handheld-shell[data-screen='radar_scope'] .lcd-screen {
+  box-shadow:
+    inset 0 0 24px rgba(0, 0, 0, 0.82),
+    0 0 18px var(--scr-glow);
+  text-shadow: 0 0 6px var(--scr-glow);
+}
+
+.handheld-shell[data-screen='radar_scope'] .lcd-scanlines {
+  opacity: 0.65;
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      transparent 0 26px,
+      rgba(255, 255, 255, 0.085) 26px 27px,
+      transparent 27px 56px,
+      rgba(255, 255, 255, 0.08) 56px 57px,
+      transparent 57px 90px,
+      rgba(255, 255, 255, 0.075) 90px 91px,
+      transparent 91px
+    ),
+    linear-gradient(90deg, transparent 49.7%, rgba(255, 255, 255, 0.08) 49.7% 50.3%, transparent 50.3%),
+    linear-gradient(0deg, transparent 41.7%, rgba(255, 255, 255, 0.08) 41.7% 42.3%, transparent 42.3%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 3px);
+}
+
+.handheld-shell[data-screen='radar_scope'] #sprite-canvas {
+  filter: drop-shadow(0 0 2.5px var(--scr-glow));
+}
+
+/* Blueprint Cyanotype LCD: architectural millimeter sub-grid over Prussian blue glass */
+.handheld-shell[data-screen='blueprint_lcd'] .lcd-screen {
+  box-shadow:
+    inset 0 0 18px rgba(0, 12, 36, 0.65),
+    0 0 16px var(--scr-glow);
+  text-shadow: 0 0 5px var(--scr-glow);
+}
+
+.handheld-shell[data-screen='blueprint_lcd'] .lcd-scanlines {
+  opacity: 0.62;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 11px, rgba(255, 255, 255, 0.065) 11px 12px),
+    repeating-linear-gradient(0deg, transparent 0 11px, rgba(255, 255, 255, 0.065) 11px 12px);
+}
+
+/* Subpixel RGB Aperture Grille (Sony Trinitron 1992 Arcade Slot-Mask) */
+.handheld-shell[data-screen='subpixel_rgb'] .lcd-screen {
+  box-shadow:
+    inset 0 0 20px rgba(0, 0, 0, 0.72),
+    0 0 18px var(--scr-glow);
+  text-shadow:
+    -0.5px 0 0 rgba(255, 65, 95, 0.36),
+    0.5px 0 0 rgba(65, 195, 255, 0.36),
+    0 0 6px var(--scr-glow);
+}
+
+.handheld-shell[data-screen='subpixel_rgb'] .lcd-scanlines {
+  opacity: 0.78;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 70, 90, 0.09) 0 1px,
+      rgba(70, 255, 130, 0.08) 1px 2px,
+      rgba(70, 150, 255, 0.09) 2px 3px
+    ),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.24) 0 1px, transparent 1px 2.5px);
+}
+
+.handheld-shell[data-screen='subpixel_rgb'] #sprite-canvas {
+  filter: drop-shadow(0 0 2px var(--scr-glow));
+}
+
+/* Thermal OLED: pitch-black obsidian glass with electric radiant bloom */
+.handheld-shell[data-screen='thermal_oled'] .lcd-screen {
+  box-shadow:
+    inset 0 0 28px rgba(0, 0, 0, 0.94),
+    0 0 22px var(--scr-glow);
+  text-shadow: 0 0 8px var(--scr-glow);
+}
+
+.handheld-shell[data-screen='thermal_oled'] .lcd-scanlines {
+  opacity: 0.24;
+  background: radial-gradient(ellipse at 50% 48%, transparent 55%, rgba(0, 0, 0, 0.42) 100%);
+}
+
+.handheld-shell[data-screen='thermal_oled'] #sprite-canvas {
+  filter: drop-shadow(0 0 3.5px var(--scr-glow));
 }
 
 /* ==========================================================================
