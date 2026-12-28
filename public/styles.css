@@ -59,8 +59,10 @@ html,
 body {
   margin: 0;
   padding: 0;
-  width: 100vw;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
+  min-height: -webkit-fill-available;
   overflow: hidden;
   overscroll-behavior: none;
   background-color: var(--chassis-bg);
@@ -76,11 +78,15 @@ body {
 
 /* ==========================================================================
    FULL-BLEED MOBILE CHASSIS (max-width: 520px) & DESKTOP STUDIO (min-width: 521px)
+   Uses position: fixed; inset: 0 on mobile so shell & translucent PCB grid extend
+   100% edge-to-edge behind the iOS status bar and home indicator (zero cutoff).
    ========================================================================== */
 
 .studio-stage {
-  width: 100vw;
-  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -90,8 +96,8 @@ body {
 
 .handheld-shell {
   position: relative;
-  width: 100vw;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   border-radius: 0;
   border: none;
   overflow: hidden;
@@ -105,6 +111,9 @@ body {
 /* Desktop Studio Framed Presentation (min-width: 521px) */
 @media (min-width: 521px) {
   .studio-stage {
+    position: relative;
+    width: 100vw;
+    height: 100dvh;
     padding: 12px;
     background:
       radial-gradient(circle at 50% 24%, rgba(255, 255, 255, 0.06) 0%, rgba(16, 17, 20, 0) 58%),
@@ -153,35 +162,50 @@ body {
   opacity: 1;
 }
 
-/* Recessed Corner Hardware Screws */
+/* Recessed Metallic Phillips Corner Hardware Screws (Consistent Across All 25 Shells) */
 .screw {
   position: absolute;
-  width: 9px;
-  height: 9px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.45), var(--screw-color) 65%, rgba(0, 0, 0, 0.4));
+  background:
+    radial-gradient(circle at 34% 32%, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.08) 38%, rgba(0, 0, 0, 0.32) 100%),
+    var(--screw-color);
   box-shadow:
-    inset 0 1px 1px rgba(0, 0, 0, 0.5),
-    0 1px 0 var(--chassis-highlight);
+    inset 0 1.5px 2px rgba(0, 0, 0, 0.56),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.22),
+    0 0 0 1.5px rgba(0, 0, 0, 0.24),
+    0 1.5px 0 rgba(255, 255, 255, 0.16);
   z-index: 4;
   pointer-events: none;
 }
 
+.screw::before,
 .screw::after {
   content: '';
   position: absolute;
-  top: 4px;
-  left: 1.5px;
-  right: 1.5px;
-  height: 1px;
-  background: rgba(0, 0, 0, 0.5);
+  top: 50%;
+  left: 2px;
+  right: 2px;
+  height: 1.4px;
+  margin-top: -0.7px;
+  border-radius: 1px;
+  background: rgba(0, 0, 0, 0.58);
+  box-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.22);
+}
+
+.screw::before {
   transform: rotate(-32deg);
 }
 
-.screw-tl { top: calc(env(safe-area-inset-top, 0px) + 9px); left: 10px; }
-.screw-tr { top: calc(env(safe-area-inset-top, 0px) + 9px); right: 10px; }
-.screw-bl { bottom: calc(env(safe-area-inset-bottom, 0px) + 9px); left: 10px; }
-.screw-br { bottom: calc(env(safe-area-inset-bottom, 0px) + 9px); right: 10px; }
+.screw::after {
+  transform: rotate(58deg);
+}
+
+.screw-tl { top: calc(env(safe-area-inset-top, 0px) + 10px); left: 10px; }
+.screw-tr { top: calc(env(safe-area-inset-top, 0px) + 10px); right: 10px; }
+.screw-bl { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); left: 10px; }
+.screw-br { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); right: 10px; }
 
 /* ==========================================================================
    TIKTOK SAFE ZONE ARCHITECTURE (Left 85%, Upper 78% Interactive)
@@ -189,17 +213,19 @@ body {
 
 .right-spine {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 28px);
+  top: calc(env(safe-area-inset-top, 0px) + 30px);
   right: 0;
-  bottom: 22%;
+  bottom: 20%;
   width: 15%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 4px 12px;
+  padding: 14px 4px 18px;
   border-left: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: inset 1px 0 0 var(--chassis-highlight);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.12);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
   z-index: 2;
   pointer-events: none;
 }
@@ -225,8 +251,8 @@ body {
   display: block;
   height: 2px;
   border-radius: 2px;
-  background: rgba(0, 0, 0, 0.2);
-  box-shadow: 0 1px 0 var(--chassis-highlight);
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .spine-micro {
@@ -260,7 +286,7 @@ body {
   width: 85%;
   flex: 0 0 78%;
   height: 78%;
-  padding: calc(env(safe-area-inset-top, 0px) + 12px) 10px 6px 14px;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 10px 6px 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -273,9 +299,9 @@ body {
 .deck-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 6px;
-  padding: 2px 2px 0 8px;
+  padding: 2px 2px 0 12px;
   flex-shrink: 0;
 }
 
@@ -353,48 +379,53 @@ body {
 .led-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
 .led {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.16), rgba(14, 16, 18, 0.85) 68%);
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.18), rgba(14, 16, 18, 0.88) 68%);
   box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.8),
-    0 1px 0 var(--chassis-highlight);
+    inset 0 1.5px 2px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(0, 0, 0, 0.28),
+    0 1px 0 rgba(255, 255, 255, 0.16);
   transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 
 /* Completely extinguished recessed dark lens when Powered OFF */
 .handheld-shell[data-power='off'] .led-power,
 .handheld-shell[data-power='off'] .led-beat {
-  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.14), rgba(12, 14, 16, 0.9) 70%);
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.15), rgba(10, 12, 14, 0.92) 70%);
   box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.85),
-    0 1px 0 var(--chassis-highlight);
+    inset 0 1.5px 2px rgba(0, 0, 0, 0.88),
+    0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-/* Warm illuminated Power LED when BOOTING or ON */
+/* Crisp Emerald / Theme-Color Illuminated Power LED when BOOTING or ON */
 .handheld-shell[data-power='booting'] .led-power,
 .handheld-shell[data-power='on'] .led-power {
-  background: var(--led-color, var(--led-power));
+  background: radial-gradient(circle at 35% 32%, #ffffff 0%, var(--led-color, var(--led-power)) 42%, color-mix(in srgb, var(--led-color, var(--led-power)) 72%, #000) 100%);
   box-shadow:
-    0 0 8px var(--led-color, var(--led-power)),
+    0 0 9px var(--led-color, var(--led-power)),
     0 0 3px var(--led-color, var(--led-power)),
-    inset 0 1px 1px rgba(255, 255, 255, 0.72);
+    0 0 0 1px rgba(0, 0, 0, 0.25),
+    inset 0 1px 1px rgba(255, 255, 255, 0.8);
 }
 
 .handheld-shell[data-power='on'] .led-beat.lit {
-  background: var(--led-beat);
-  box-shadow: 0 0 7px var(--led-beat);
+  background: radial-gradient(circle at 35% 32%, #fff7d6 0%, var(--led-beat) 48%, color-mix(in srgb, var(--led-beat) 75%, #000) 100%);
+  box-shadow:
+    0 0 8px var(--led-beat),
+    0 0 0 1px rgba(0, 0, 0, 0.25);
 }
 
 .handheld-shell[data-power='on'] .led-beat.beat-one {
-  background: #fff2c2;
-  box-shadow: 0 0 10px var(--led-beat), 0 0 4px #ffffff;
+  background: radial-gradient(circle at 35% 32%, #ffffff 0%, #ffe699 45%, var(--led-beat) 100%);
+  box-shadow: 0 0 11px var(--led-beat), 0 0 4px #ffffff;
 }
 
 .model-stencil {
@@ -415,37 +446,8 @@ body {
   color: var(--chassis-ink-muted);
 }
 
-.rec-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 6px;
-  border-radius: 999px;
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  background: rgba(0, 0, 0, 0.06);
-  font-family: var(--font-mono);
-  font-size: 7.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: var(--chassis-ink-muted);
-  transition: opacity 0.2s ease;
-  flex-shrink: 0;
-}
-
-.rec-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #c9463e;
-  opacity: 0.25;
-}
-
-.handheld-shell[data-power='on'] .rec-dot {
-  opacity: 0.65;
-}
-
-.handheld-shell.rec-view .rec-badge {
-  opacity: 0;
+.rec-badge-stub {
+  display: none !important;
 }
 
 .handheld-shell.rec-view #now-playing-hint {
@@ -468,7 +470,7 @@ body {
   padding: 6px 7px 7px;
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.6),
-    0 1px 0 var(--chassis-highlight);
+    0 1px 0 rgba(255, 255, 255, 0.14);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -511,9 +513,11 @@ body {
 
 /* Powered-OFF Flat Unlit Polarizer Glass Surface (Zero Glow, Zero Content) */
 .handheld-shell[data-power='off'] .lcd-screen {
-  background: #14191b !important;
-  border-color: #20272a !important;
-  box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.72) !important;
+  background: #121719 !important;
+  border-color: #1f262a !important;
+  box-shadow:
+    inset 0 4px 16px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
   text-shadow: none !important;
 }
 
@@ -521,6 +525,7 @@ body {
   opacity: 0 !important;
 }
 
+/* Ultra-Fine Laminated Polarizer Glass Diagonal Reflection (Powered-Off State) */
 .lcd-off-glass {
   position: absolute;
   inset: 0;
@@ -528,15 +533,26 @@ body {
   opacity: 0;
   pointer-events: none;
   background:
+    /* Ultra-fine razor diagonal laminated glass sheen bands */
     linear-gradient(
-      132deg,
-      rgba(255, 255, 255, 0.065) 0%,
-      rgba(255, 255, 255, 0.02) 28%,
-      transparent 44%,
-      transparent 78%,
-      rgba(255, 255, 255, 0.025) 100%
+      128deg,
+      rgba(255, 255, 255, 0.075) 0%,
+      rgba(255, 255, 255, 0.025) 18%,
+      transparent 26%,
+      transparent 34%,
+      rgba(255, 255, 255, 0.055) 35.5%,
+      rgba(255, 255, 255, 0.015) 38.5%,
+      transparent 40%,
+      transparent 44.5%,
+      rgba(255, 255, 255, 0.032) 45.2%,
+      transparent 46.4%,
+      transparent 80%,
+      rgba(255, 255, 255, 0.028) 100%
     ),
-    radial-gradient(circle at 50% 45%, #1c2326 0%, #111618 100%);
+    radial-gradient(ellipse at 48% 42%, #1c2428 0%, #111619 68%, #0c1012 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -2px 8px rgba(0, 0, 0, 0.65);
   transition: opacity 0.12s ease;
 }
 
@@ -1451,14 +1467,15 @@ body {
 }
 
 /* ==========================================================================
-   TACTILE PHYSICAL HARDWARE CONTROL DECK (D-PAD + A/B + MENU / PLAY / ROLL)
+   TACTILE PHYSICAL HARDWARE CONTROL DECK (UNIFIED D-PAD + RECESSED WELLS)
+   100% Theme-Adaptive via var(--...) + Neutral Depth & Specular Overlays
    ========================================================================== */
 
 .hardware-deck {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 4px 2px 2px;
+  gap: 10px;
+  padding: 6px 2px 2px;
   flex-shrink: 0;
 }
 
@@ -1466,132 +1483,181 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px;
+  padding: 0 4px;
 }
 
-/* Sculpted Retro Cross D-Pad */
+/* Single Unified Molded Game Boy Cross D-Pad Inside Deep Circular Recessed Well */
 .dpad-well {
-  width: 102px;
-  height: 102px;
+  width: 106px;
+  height: 106px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(0, 0, 0, 0.16);
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.2),
-    0 1px 0 var(--chassis-highlight);
+    inset 0 3px 7px rgba(0, 0, 0, 0.42),
+    inset 0 1px 2px rgba(0, 0, 0, 0.34),
+    0 1px 0 rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 7px;
+  padding: 6px;
+  flex-shrink: 0;
 }
 
 .dpad-cross {
   position: relative;
-  width: 88px;
-  height: 88px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
+  width: 92px;
+  height: 92px;
+  perspective: 220px;
 }
 
+.dpad-body {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  filter:
+    drop-shadow(0 3px 0 var(--dpad-shadow, #16181c))
+    drop-shadow(2px 5px 5px rgba(0, 0, 0, 0.44));
+  transition: transform 0.055s ease, filter 0.055s ease;
+}
+
+.dpad-mold-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.dpad-mold-base {
+  fill: var(--dpad-bg, #2c3037);
+}
+
+.dpad-tri {
+  fill: rgba(0, 0, 0, 0.38);
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 0.7;
+  stroke-linejoin: round;
+  transition: fill 0.055s ease;
+}
+
+/* 4 Invisible Directional Touch Hitboxes Aligned Directly Over the Cross Arms */
 .dpad-btn {
-  border: 1px solid rgba(0, 0, 0, 0.28);
+  position: absolute;
+  border: none;
   padding: 0;
   margin: 0;
-  background: linear-gradient(180deg, var(--dpad-top, #43474f) 0%, var(--dpad-bg, #2c3037) 100%);
-  color: rgba(255, 255, 255, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: transparent;
   cursor: pointer;
   outline: none;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 3px 0 var(--dpad-shadow, #181a1e),
-    0 4px 6px rgba(0, 0, 0, 0.3);
-  transition: transform 0.05s ease, box-shadow 0.05s ease, background 0.05s ease;
-}
-
-.dpad-arrow {
-  font-size: 9px;
-  line-height: 1;
-  pointer-events: none;
+  z-index: 3;
 }
 
 .dpad-up {
-  grid-column: 2;
-  grid-row: 1;
-  border-radius: 6px 6px 0 0;
-  border-bottom: none;
+  top: 0;
+  left: 28%;
+  width: 44%;
+  height: 38%;
 }
 
 .dpad-down {
-  grid-column: 2;
-  grid-row: 3;
-  border-radius: 0 0 6px 6px;
-  border-top: none;
+  bottom: 0;
+  left: 28%;
+  width: 44%;
+  height: 38%;
 }
 
 .dpad-left {
-  grid-column: 1;
-  grid-row: 2;
-  border-radius: 6px 0 0 6px;
-  border-right: none;
+  left: 0;
+  top: 28%;
+  width: 38%;
+  height: 44%;
 }
 
 .dpad-right {
-  grid-column: 3;
-  grid-row: 2;
-  border-radius: 0 6px 6px 0;
-  border-left: none;
+  right: 0;
+  top: 28%;
+  width: 38%;
+  height: 44%;
 }
 
-.dpad-center {
-  grid-column: 2;
-  grid-row: 2;
-  background: radial-gradient(circle at 50% 50%, var(--dpad-shadow, #1e2126) 0%, var(--dpad-bg, #343840) 70%);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55);
-  pointer-events: none;
+/* 3D Directional Tilt & Shadow Shift When Pressing Any Arm */
+.dpad-cross:has(.dpad-up:active, .dpad-up.is-pressed) .dpad-body {
+  transform: rotateX(12deg) translateY(1.2px);
+  filter:
+    drop-shadow(0 1.5px 0 var(--dpad-shadow, #16181c))
+    drop-shadow(1px 3px 3px rgba(0, 0, 0, 0.42));
 }
 
-.dpad-btn:active,
-.dpad-btn.is-pressed {
-  transform: translateY(2px);
-  box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.5),
-    0 1px 0 var(--dpad-shadow, #181a1e),
-    0 1px 2px rgba(0, 0, 0, 0.28);
-  color: #ffffff;
+.dpad-cross:has(.dpad-down:active, .dpad-down.is-pressed) .dpad-body {
+  transform: rotateX(-12deg) translateY(2px);
+  filter:
+    drop-shadow(0 1px 0 var(--dpad-shadow, #16181c))
+    drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.4));
 }
 
-/* Offset Game Boy Style B & A Action Buttons */
+.dpad-cross:has(.dpad-left:active, .dpad-left.is-pressed) .dpad-body {
+  transform: rotateY(-12deg) translateY(1.5px);
+  filter:
+    drop-shadow(-1px 2px 0 var(--dpad-shadow, #16181c))
+    drop-shadow(0 3px 3px rgba(0, 0, 0, 0.42));
+}
+
+.dpad-cross:has(.dpad-right:active, .dpad-right.is-pressed) .dpad-body {
+  transform: rotateY(12deg) translateY(1.5px);
+  filter:
+    drop-shadow(1px 2px 0 var(--dpad-shadow, #16181c))
+    drop-shadow(2px 3px 3px rgba(0, 0, 0, 0.42));
+}
+
+.dpad-cross:has(.dpad-up:active, .dpad-up.is-pressed) .dpad-tri-up,
+.dpad-cross:has(.dpad-down:active, .dpad-down.is-pressed) .dpad-tri-down,
+.dpad-cross:has(.dpad-left:active, .dpad-left.is-pressed) .dpad-tri-left,
+.dpad-cross:has(.dpad-right:active, .dpad-right.is-pressed) .dpad-tri-right {
+  fill: rgba(255, 255, 255, 0.32);
+}
+
+/* Angled Game Boy Recessed Pill Housing for B & A (100% Theme-Adaptive) */
 .ab-cluster {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-right: 4px;
-}
-
-.ab-unit {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  padding-right: 2px;
+  gap: 6px;
 }
 
-.ab-unit-b {
-  transform: translateY(12px);
+.ab-pill-well {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 9px;
+  border-radius: 999px;
+  transform: rotate(-22deg);
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.44),
+    inset 0 1px 2px rgba(0, 0, 0, 0.36),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+    0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-.ab-unit-a {
-  transform: translateY(-10px);
+.ab-socket {
+  padding: 2.5px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.24);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.52),
+    0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .round-btn {
-  width: 48px;
-  height: 48px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   border: none;
   padding: 0;
+  display: block;
   background: transparent;
   cursor: pointer;
   outline: none;
@@ -1599,11 +1665,11 @@ body {
 }
 
 .round-btn-a {
-  box-shadow: 0 4px 0 var(--accent-shadow), 0 6px 12px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 3px 0 var(--accent-shadow), 0 5px 8px rgba(0, 0, 0, 0.36);
 }
 
 .round-btn-b {
-  box-shadow: 0 4px 0 var(--btn-shadow), 0 6px 12px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 3px 0 var(--btn-shadow), 0 5px 8px rgba(0, 0, 0, 0.32);
 }
 
 .round-cap {
@@ -1616,8 +1682,16 @@ body {
   font-family: var(--font-mono);
   font-size: 16px;
   font-weight: 800;
-  border: 1.5px solid rgba(0, 0, 0, 0.22);
-  box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.42);
+  border: 1.5px solid rgba(0, 0, 0, 0.24);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.16);
+}
+
+.round-glyph {
+  display: inline-block;
+  transform: rotate(22deg);
+  line-height: 1;
 }
 
 .round-btn-a .round-cap {
@@ -1637,12 +1711,29 @@ body {
 
 .round-btn-a:active,
 .round-btn-a.is-pressed {
-  box-shadow: 0 1px 0 var(--accent-shadow), 0 2px 4px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 1px 0 var(--accent-shadow), 0 1px 3px rgba(0, 0, 0, 0.32);
 }
 
 .round-btn-b:active,
 .round-btn-b.is-pressed {
-  box-shadow: 0 1px 0 var(--btn-shadow), 0 2px 4px rgba(0, 0, 0, 0.26);
+  box-shadow: 0 1px 0 var(--btn-shadow), 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+.ab-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 106px;
+  padding: 0 4px;
+  margin-top: 4px;
+}
+
+.ab-lbl-b {
+  transform: translateY(5px);
+}
+
+.ab-lbl-a {
+  transform: translateY(-4px);
 }
 
 .hw-silkscreen {
@@ -1653,30 +1744,43 @@ body {
   color: var(--chassis-ink-muted);
 }
 
-/* Lower Row: MENU, PLAY/PAUSE & RE-ROLL Quick-Access Pill Buttons */
+/* Lower Row: MENU, PLAY/PAUSE & RE-ROLL Seated Inside Tight Recessed Cutouts */
 .mini-deck-row {
   display: grid;
   grid-template-columns: 1fr 1.25fr 1fr;
   gap: 8px;
-  padding-top: 2px;
+  margin-top: 10px;
 }
 
 .mini-unit {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+}
+
+.pill-well {
+  width: 100%;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.48),
+    inset 0 1px 1px rgba(0, 0, 0, 0.36),
+    0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .pill-btn {
   width: 100%;
   border: none;
   padding: 0;
+  display: block;
   background: transparent;
   border-radius: 999px;
   cursor: pointer;
   outline: none;
-  box-shadow: 0 3px 0 var(--btn-shadow), 0 4px 8px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 2px 0 var(--btn-shadow), 0 3px 5px rgba(0, 0, 0, 0.28);
   transition: transform 0.05s ease, box-shadow 0.05s ease;
 }
 
@@ -1690,8 +1794,10 @@ body {
   border-radius: 999px;
   background: linear-gradient(180deg, var(--btn-top) 0%, var(--btn-bg) 100%);
   color: var(--btn-ink);
-  border: 1px solid rgba(0, 0, 0, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.14);
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 800;
@@ -1700,7 +1806,7 @@ body {
 }
 
 .pill-btn-play.is-playing {
-  box-shadow: 0 3px 0 color-mix(in srgb, var(--accent-2) 60%, #000), 0 4px 10px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent-2) 60%, #000), 0 3px 6px rgba(0, 0, 0, 0.28);
 }
 
 .pill-btn-play.is-playing .pill-cap {
@@ -1716,11 +1822,11 @@ body {
 .pill-btn:active,
 .pill-btn.is-pressed {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 var(--btn-shadow), 0 1px 3px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 0 0 var(--btn-shadow), 0 1px 2px rgba(0, 0, 0, 0.22);
 }
 
 /* ==========================================================================
-   BOTTOM 22% SAFE-ZONE LOWER HARDWARE PLATE (SPEAKER GRILLE & SERIAL ONLY)
+   BOTTOM 22% SAFE-ZONE LOWER HARDWARE PLATE (SEAMLESS EDGE-TO-EDGE SHELL)
    ========================================================================== */
 
 .bottom-safe-plate {
@@ -1729,19 +1835,11 @@ body {
   flex: 0 0 22%;
   height: 22%;
   width: 100%;
-  padding: 0 18px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  padding: 6px 18px calc(env(safe-area-inset-bottom, 0px) + 14px);
   display: flex;
   flex-direction: column;
   justify-content: center;
   pointer-events: none;
-}
-
-.plate-seam {
-  width: 100%;
-  height: 1px;
-  background: rgba(0, 0, 0, 0.15);
-  box-shadow: 0 1px 0 var(--chassis-highlight);
-  margin-bottom: 12px;
 }
 
 .plate-body {
@@ -1757,9 +1855,11 @@ body {
   gap: 2px;
   padding: 6px 9px;
   border-radius: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  background: rgba(0, 0, 0, 0.05);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  background: rgba(0, 0, 0, 0.12);
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.22),
+    0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .plaque-code {
@@ -1800,7 +1900,7 @@ body {
   background: var(--grille-slot);
   box-shadow:
     inset 0 2px 3px rgba(0, 0, 0, 0.75),
-    1px 1px 0 var(--chassis-highlight);
+    1px 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .speaker-grille i:nth-child(1),
@@ -1819,8 +1919,8 @@ body {
 @media (max-width: 520px) and (min-height: 700px) {
   .safe-deck {
     justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 12px;
+    gap: 10px;
+    padding-bottom: 10px;
   }
 
   .screen-bezel {
@@ -1828,31 +1928,45 @@ body {
   }
 
   .lcd-screen {
-    min-height: 298px;
+    min-height: 294px;
   }
 
   .hardware-deck {
-    gap: 16px;
-    padding: 6px 2px 6px;
+    gap: 14px;
+    padding: 8px 2px 4px;
   }
 
   .dpad-well {
-    width: 114px;
-    height: 114px;
+    width: 116px;
+    height: 116px;
+    padding: 7px;
   }
 
   .dpad-cross {
-    width: 98px;
-    height: 98px;
+    width: 100px;
+    height: 100px;
+  }
+
+  .ab-pill-well {
+    gap: 13px;
+    padding: 8px 10px;
   }
 
   .round-btn {
-    width: 54px;
-    height: 54px;
+    width: 50px;
+    height: 50px;
+  }
+
+  .ab-labels {
+    width: 114px;
+  }
+
+  .mini-deck-row {
+    margin-top: 12px;
   }
 
   .pill-cap {
-    padding: 9px 6px;
+    padding: 8px 6px;
     font-size: 9.5px;
   }
 }
