@@ -1,4 +1,4 @@
-const CACHE_NAME = 'li16-town-deck-v17';
+const CACHE_NAME = 'li16-town-deck-v18';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './data/suffolkWest.js',
   './data/suffolkEast.js',
   './data/landmarks.js',
+  './data/businesses.js',
   './data/atlas.js',
   './data/themes.js',
   './audio/prng.js',

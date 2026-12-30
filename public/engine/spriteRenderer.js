@@ -120,6 +120,9 @@ export const TIER1_SPRITE_MAP = {
   bellmore: 'main_street_marquee',
   'great-neck-plaza': 'main_street_marquee',
   lynbrook: 'main_street_marquee',
+
+  // 13. Cozy Corner Café & Atelier (CRNR Store & Atelier)
+  'biz-crnr-lindenhurst': 'corner_cafe',
 };
 
 export function resolveSpriteType(station) {
@@ -816,6 +819,111 @@ function drawMainStreetMarquee(b, frame) {
   b.ditherRect(0, 56, SPRITE_W, 7, 0.3, 0);
 }
 
+function drawCornerCafe(b, frame) {
+  // Subtle morning/twilight dithered sky + drifting cloud + twinkling star
+  b.ditherGradV(0, 0, SPRITE_W, 18, 0.16, 0.02);
+  b.cloud(8, 5, frame);
+  b.star(114, 7, frame, 0);
+  b.star(102, 12, frame, 2);
+
+  // Cozy Corner Brick Storefront Building (2-story parapet silhouette)
+  b.rect(18, 13, 86, 43, 1);
+  b.rect(15, 10, 92, 4, 1); // Roof cornice trim
+  b.rect(18, 12, 86, 1, 0); // Cornice shadow groove
+
+  // Crisp pixel storefront signboard ("CRNR" centered 5px-tall pixel lettering)
+  b.rect(37, 14, 48, 8, 0);
+  // C (x=48..51, y=16..20)
+  b.rect(49, 16, 3, 1, 1); b.rect(48, 17, 1, 3, 1); b.rect(49, 20, 3, 1, 1);
+  // R (x=55..58, y=16..20) — classic pixel R with stepped leg
+  b.rect(55, 16, 1, 5, 1); b.rect(56, 16, 2, 1, 1); b.set(58, 17, 1);
+  b.rect(56, 18, 2, 1, 1); b.set(57, 19, 1); b.set(58, 20, 1);
+  // N (x=62..66, y=16..20)
+  b.rect(62, 16, 1, 5, 1); b.set(63, 17, 1); b.set(64, 18, 1); b.set(65, 19, 1); b.rect(66, 16, 1, 5, 1);
+  // R (x=70..73, y=16..20)
+  b.rect(70, 16, 1, 5, 1); b.rect(71, 16, 2, 1, 1); b.set(73, 17, 1);
+  b.rect(71, 18, 2, 1, 1); b.set(72, 19, 1); b.set(73, 20, 1);
+
+  // Striped Projecting Café Awning with scalloped fringe
+  b.rect(14, 23, 94, 8, 1);
+  for (let x = 16; x < 106; x += 8) {
+    b.rect(x, 24, 4, 6, 0); // Classic café awning stripes
+  }
+  // Scalloped bottom valence
+  for (let x = 15; x < 107; x += 4) {
+    b.rect(x, 31, 3, 2, 1);
+    b.set(x + 3, 31, 0);
+  }
+
+  // Left Cozy Corner Entrance Door (glass transom + warm lit pane + handle)
+  b.rect(23, 35, 18, 21, 0);
+  b.rect(25, 37, 14, 10, 1); // Warm glowing glass upper pane
+  b.ditherRect(26, 38, 12, 8, 0.25, 0);
+  b.rect(26, 49, 12, 5, 1); // Lower wooden door panel
+  b.rect(28, 50, 8, 3, 0);
+  b.rect(37, 47, 2, 2, 1); // Brass door handle
+
+  // Right Large Corner Atelier Display Window (dark interior framing glowing coffee cup)
+  b.rect(46, 35, 52, 18, 0);
+  b.rect(47, 36, 50, 16, 0);
+  // Subtle warm interior shelf / magazine rack on right side of window
+  b.rect(81, 45, 13, 6, 1);
+  b.rect(83, 46, 3, 4, 0); // Print magazine #1
+  b.rect(88, 46, 4, 4, 0); // Print magazine #2
+  b.line(83, 47, 85, 47, 1);
+  b.line(89, 48, 91, 48, 1);
+
+  // Hero Steaming Coffee Cup Centered in the Display Window!
+  const cx = 64;
+  const cy = 44;
+  // Saucer
+  b.rect(cx - 8, cy + 7, 16, 2, 1);
+  b.rect(cx - 6, cy + 9, 12, 1, 1);
+  // Cup body & handle
+  b.rect(cx - 6, cy + 1, 12, 6, 1);
+  b.rect(cx - 5, cy + 6, 10, 1, 1);
+  b.rect(cx + 6, cy + 2, 3, 4, 1);
+  b.rect(cx + 6, cy + 3, 2, 2, 0); // Handle cutout
+  // Subtle glossy highlight on cup
+  b.rect(cx - 4, cy + 2, 1, 3, 0);
+
+  // Tempo-Synced 4-Frame Rising 1-Bit Coffee Steam Curls!
+  const sPhase = frame % 4;
+  const steamX1 = cx - 3 + (sPhase === 1 ? 1 : sPhase === 3 ? -1 : 0);
+  const steamX2 = cx + 1 + (sPhase === 2 ? 1 : sPhase === 0 ? -1 : 0);
+  const steamX3 = cx + 4 + (sPhase === 1 ? -1 : 0);
+  // Curl 1
+  b.set(steamX1, cy - 1, 1);
+  b.set(steamX1 + (sPhase % 2 === 0 ? 1 : -1), cy - 3, 1);
+  b.set(steamX1, cy - 5, 1);
+  if (sPhase % 2 === 0) b.set(steamX1 + 1, cy - 7, 1);
+  // Curl 2 (taller center plume)
+  b.set(steamX2, cy - 2, 1);
+  b.set(steamX2 - (sPhase % 2 === 0 ? 1 : -1), cy - 4, 1);
+  b.set(steamX2, cy - 6, 1);
+  b.set(steamX2 + (sPhase % 2 === 0 ? 1 : 0), cy - 8, 1);
+  // Curl 3
+  b.set(steamX3, cy - 1, 1);
+  b.set(steamX3 - 1, cy - 3, 1);
+  if (sPhase >= 2) b.set(steamX3, cy - 5, 1);
+
+  // Cute sidewalk A-frame café chalkboard sign outside right corner
+  b.rect(107, 45, 9, 10, 1);
+  b.rect(109, 47, 5, 5, 0);
+  b.line(110, 49, 113, 49, 1);
+  b.line(110, 51, 112, 51, 1);
+  b.set(106, 55, 1);
+  b.set(116, 55, 1);
+
+  // Lindenhurst Corner Sidewalk Foreground
+  b.rect(0, 56, SPRITE_W, 8, 1);
+  b.ditherRect(0, 57, SPRITE_W, 6, 0.28, 0);
+  // Crisp sidewalk curb blocks
+  for (let x = 12; x < SPRITE_W; x += 22) {
+    b.line(x, 56, x - 3, 63, 0);
+  }
+}
+
 // =========================================================================
 // TIER 2 — DETERMINISTIC 3-LAYER 128×64 MODULAR COMPOSITOR (250+ TOWNS)
 // =========================================================================
@@ -1077,6 +1185,9 @@ export class LandmarkSpriteRenderer {
         break;
       case 'main_street_marquee':
         drawMainStreetMarquee(b, this.frame);
+        break;
+      case 'corner_cafe':
+        drawCornerCafe(b, this.frame);
         break;
       default:
         drawModularScene(b, this.station || { id: 'default', biome: 'south_shore_bay', seed: 1 }, this.frame);

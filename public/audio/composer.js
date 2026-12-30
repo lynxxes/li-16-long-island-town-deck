@@ -83,6 +83,7 @@ const PAIRINGS = [
   { id: 'oboe_chimes',     lead: 'oboe',                  counter: 'tubular_bells',     bridgeLead: 'french_horn',           arp: 'orchestral_harp',       chords: 'string_ensemble_1', bass: 'acoustic_bass'        },
   { id: 'flute_harp',      lead: 'pan_flute',             counter: 'orchestral_harp',   bridgeLead: 'acoustic_guitar_nylon', arp: 'acoustic_guitar_nylon', chords: 'string_ensemble_1', bass: 'acoustic_bass'        },
   { id: 'trumpet_glock',   lead: 'trumpet',               counter: 'glockenspiel',      bridgeLead: 'electric_piano_1',      arp: 'harpsichord',           chords: 'electric_piano_1',  bass: 'electric_bass_finger' },
+  { id: 'rhodes_flute',    lead: 'electric_piano_1',      counter: 'pan_flute',         bridgeLead: 'glockenspiel',          arp: 'acoustic_guitar_nylon', chords: 'electric_piano_1',  bass: 'acoustic_bass'        },
 ];
 
 const GM_TO_FALLBACK = {
@@ -652,9 +653,16 @@ function resolveStationIdentityRaw(station, seedNumber, prevIdentity = null) {
   const biomeId = station.biome || 'south_shore_bay';
   const dna = resolveTownDna(station);
   const sub = deriveStationSubSeeds(station, seedNumber);
+  const isCornerCafe = dna.signatureSfx === 'cafe_chime' || station.spriteType === 'corner_cafe';
 
-  // Axis 2: Tempo & Meter Feel
-  const { feel, bpm, meterLabel } = pickTempoFeel(sub.tempoFeel, biomeId, dna);
+  // Axis 2: Tempo & Meter Feel (cozy 88–98 BPM mellow café sway for corner_cafe businesses)
+  let { feel, bpm, meterLabel } = pickTempoFeel(sub.tempoFeel, biomeId, dna);
+  if (isCornerCafe) {
+    feel = TEMPO_FEELS.find((f) => f.id === 'swung_shuffle') || feel;
+    const cafeRng = createSeededRng(sub.tempoFeel);
+    bpm = cafeRng.int(88, 98);
+    meterLabel = '4/4';
+  }
 
   // Axis 1: Key (guaranteed != prev.keyIndex)
   let keyBump = 0;
@@ -666,7 +674,12 @@ function resolveStationIdentityRaw(station, seedNumber, prevIdentity = null) {
 
   // Axis 3: Drum & Bass Groove (guaranteed != prev.grooveId)
   let grooveBump = 0;
-  let groove = pickGroove(sub.groove, biomeId, dna, feel.stepsPerBar);
+  let groove = isCornerCafe
+    ? GROOVES.find((g) => g.id === 'jazzy_ride_swing') || pickGroove(sub.groove, biomeId, dna, feel.stepsPerBar)
+    : pickGroove(sub.groove, biomeId, dna, feel.stepsPerBar);
+  if (isCornerCafe && prevIdentity && groove.id === prevIdentity.grooveId) {
+    groove = GROOVES.find((g) => g.id === 'bossa_lite') || groove;
+  }
   while (prevIdentity && groove.id === prevIdentity.grooveId && grooveBump < 24) {
     grooveBump++;
     groove = pickGroove((sub.groove + Math.imul(grooveBump, 0x9e3779b1)) >>> 0, biomeId, dna, feel.stepsPerBar);
@@ -674,7 +687,12 @@ function resolveStationIdentityRaw(station, seedNumber, prevIdentity = null) {
 
   // Axis 4: Lead + Counter-Melody Pairing (guaranteed leadInstrument != prev.leadInstrument)
   let pairingBump = 0;
-  let pairing = pickPairing(sub.pairing, biomeId, dna);
+  let pairing = isCornerCafe
+    ? PAIRINGS.find((p) => p.id === 'rhodes_flute') || pickPairing(sub.pairing, biomeId, dna)
+    : pickPairing(sub.pairing, biomeId, dna);
+  if (isCornerCafe && prevIdentity && pairing.lead === prevIdentity.leadInstrument) {
+    pairing = PAIRINGS.find((p) => p.id === 'flute_glock') || pairing;
+  }
   while (prevIdentity && pairing.lead === prevIdentity.leadInstrument && pairingBump < 24) {
     pairingBump++;
     pairing = pickPairing((sub.pairing + Math.imul(pairingBump, 0x9e3779b1)) >>> 0, biomeId, dna);
@@ -682,15 +700,23 @@ function resolveStationIdentityRaw(station, seedNumber, prevIdentity = null) {
 
   // Axis 5: Melodic Contour Archetype (also avoid adjacent duplicate motifs!)
   let contourBump = 0;
-  let contour = pickContour(sub.contour, dna);
+  let contour = isCornerCafe
+    ? CONTOURS.find((c) => c.id === 'jazzy_pickup_groove') || pickContour(sub.contour, dna)
+    : pickContour(sub.contour, dna);
+  if (isCornerCafe && prevIdentity && contour.id === prevIdentity.contourId) {
+    contour = CONTOURS.find((c) => c.id === 'syncopated_call_response') || contour;
+  }
   while (prevIdentity && contour.id === prevIdentity.contourId && contourBump < 24) {
     contourBump++;
     contour = pickContour((sub.contour + Math.imul(contourBump, 0x9e3779b1)) >>> 0, dna);
   }
 
-  // Axis 6: Functional JRPG Chord Progression (also avoid adjacent duplicate progressions!)
+  // Axis 6: Functional JRPG Chord Progression (jazzy 9th/Maj7 progressions for corner_cafe)
   let progBump = 0;
-  let progressionId = pickProgression(sub.progression, biomeId, dna);
+  let progressionId = isCornerCafe ? 'city_pop_groove' : pickProgression(sub.progression, biomeId, dna);
+  if (isCornerCafe && prevIdentity && progressionId === prevIdentity.progressionId) {
+    progressionId = 'royal_road';
+  }
   while (prevIdentity && progressionId === prevIdentity.progressionId && progBump < 24) {
     progBump++;
     progressionId = pickProgression((sub.progression + Math.imul(progBump, 0x9e3779b1)) >>> 0, biomeId, dna);
@@ -1333,10 +1359,11 @@ export function composeTrack(station, seedNumber) {
     }
   }
 
-  // --- TOWN DNA SIGNATURE LANDMARK SFX (Once every 8–12 bars on Foley bus) ---
+  // --- TOWN DNA SIGNATURE LANDMARK SFX (cafe_chime every 12–16 bars; others every 8–12 bars on Foley bus) ---
   if (dna.signatureSfx && dna.signatureSfx !== 'none') {
-    const firstBar = rng.int(4, 6);
-    const interval = rng.int(9, 11);
+    const isCafeChime = dna.signatureSfx === 'cafe_chime';
+    const firstBar = isCafeChime ? rng.int(3, 5) : rng.int(4, 6);
+    const interval = isCafeChime ? rng.int(12, 16) : rng.int(9, 11);
     for (let b = firstBar; b < totalBars; b += interval) {
       const cueStep = b * stepsPerBar + 2;
       if (cueStep < totalSteps) steps[cueStep].sfx = dna.signatureSfx;
