@@ -363,6 +363,56 @@ export function triggerSignatureSfx(ctx, dest, sfxType, time, tracker = null) {
     noise.start(time);
     noise.stop(time + 2.55);
     autoDisconnectOnEnd(noise, bag, tracker);
+    return;
+  }
+
+  if (sfxType === 'cafe_chime') {
+    // Gentle two-note vintage corner-store brass door bell (warm B5 -> E6 shimmer)
+    const out = makeSafePanner(ctx, 0.24, dest, bag);
+    const notes = [
+      { freq: 987.77, offset: 0.0, peak: 0.17, decay: 1.05 },   // B5
+      { freq: 1318.51, offset: 0.17, peak: 0.15, decay: 1.35 }, // E6
+    ];
+
+    notes.forEach(({ freq, offset, peak, decay }, idx) => {
+      const t0 = time + offset;
+      const noteBag = [];
+
+      const car = ctx.createOscillator();
+      car.type = 'sine';
+      car.frequency.setValueAtTime(freq, t0);
+
+      // Soft brass bell FM overtone (gentle 2.756 ratio for vintage shop bell warmth)
+      const mod = ctx.createOscillator();
+      mod.type = 'sine';
+      mod.frequency.setValueAtTime(freq * 2.756, t0);
+
+      const modGain = ctx.createGain();
+      modGain.gain.setValueAtTime(freq * 0.42, t0);
+      modGain.gain.exponentialRampToValueAtTime(1.0, t0 + 0.35);
+
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.setValueAtTime(3800, t0);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+
+      mod.connect(modGain);
+      modGain.connect(car.frequency);
+      car.connect(lpf);
+      lpf.connect(env);
+      env.connect(out);
+
+      noteBag.push(mod, modGain, lpf, env);
+      car.start(t0);
+      mod.start(t0);
+      car.stop(t0 + decay + 0.06);
+      mod.stop(t0 + decay + 0.06);
+      autoDisconnectOnEnd(car, idx === 1 ? [...noteBag, ...bag] : noteBag, tracker);
+    });
   }
 }
 

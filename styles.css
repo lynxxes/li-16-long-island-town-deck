@@ -854,6 +854,25 @@ body {
   flex-shrink: 0;
 }
 
+.rpg-spot-tag {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--scr-accent);
+  background: var(--scr-bg-deep);
+  border: 1px solid var(--scr-accent);
+  padding: 0.5px 4px;
+  border-radius: 2px;
+  line-height: 1.25;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.rpg-spot-tag[hidden] {
+  display: none !important;
+}
+
 .rpg-era-tag {
   font-family: var(--font-mono);
   font-size: 7.4px;
@@ -875,11 +894,15 @@ body {
   flex-shrink: 0;
 }
 
+.rpg-index-tag[hidden] {
+  display: none !important;
+}
+
 .rpg-flavor {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 9px;
-  line-height: 1.32;
+  font-size: 8.5px;
+  line-height: 1.28;
   color: var(--scr-text);
   padding-right: 12px;
   display: -webkit-box;
@@ -1082,11 +1105,26 @@ body {
   flex-shrink: 0;
 }
 
-/* LI_ATLAS Top Tab Bar + 6-Row Pixel List + 1-Bit Scrollbar */
-.os-tabs-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* ==========================================================================
+   LI-16 LCD MENU / ATLAS OVERLAY (Search + Category & Area Filter Pills)
+   Selectively enables tap/type strictly inside the active LCD menu overlay
+   while keeping NOW_PLAYING 100% non-touch.
+   ========================================================================== */
+
+.lcd-atlas-view {
+  gap: 3.5px;
+}
+
+.lcd-atlas-view:not([hidden]) .os-mode-strip,
+.lcd-atlas-view:not([hidden]) .os-search-wrap,
+.lcd-atlas-view:not([hidden]) .os-filter-row,
+.lcd-atlas-view:not([hidden]) .os-atlas-body {
+  pointer-events: auto;
+}
+
+.os-mode-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
   padding: 2px;
   background: var(--scr-bg-deep);
@@ -1095,20 +1133,153 @@ body {
   flex-shrink: 0;
 }
 
-.os-tab {
-  flex: 1 1 auto;
-  text-align: center;
+.os-mode-strip.is-focus-zone,
+.os-filter-row.is-focus-zone {
+  border-color: var(--scr-accent);
+  box-shadow: inset 0 0 0 1px var(--scr-accent);
+}
+
+.os-mode-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--scr-text-dim);
   font-family: var(--font-mono);
   font-size: 6.8px;
   font-weight: 800;
-  padding: 3px 2px;
+  letter-spacing: 0.03em;
+  padding: 2px 2px;
   border-radius: 2px;
-  color: var(--scr-text-dim);
+  cursor: pointer;
   white-space: nowrap;
+  text-align: center;
 }
 
-.os-tab.is-active {
+.os-mode-btn.is-active {
+  background: var(--scr-border);
+  color: var(--scr-bg-deep);
+}
+
+.os-mode-btn.is-cursor {
+  border-color: var(--scr-accent);
+  color: var(--scr-accent);
+}
+
+.os-mode-btn.is-active.is-cursor {
   background: var(--scr-accent);
+  color: var(--scr-bg-deep);
+}
+
+/* Monochrome LCD Pixel Search Bar */
+.os-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  background: var(--scr-bg-deep);
+  border: 1.5px solid var(--scr-border-dim);
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.os-search-wrap:focus-within {
+  border-color: var(--scr-accent);
+}
+
+.os-search-glyph {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--scr-accent);
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.os-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--scr-text);
+  caret-color: var(--scr-accent);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 0;
+  line-height: 1.2;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.os-search-input::placeholder {
+  color: var(--scr-text-dim);
+  opacity: 0.72;
+}
+
+.os-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.os-search-clear {
+  border: 1px solid var(--scr-border-dim);
+  background: var(--scr-panel);
+  color: var(--scr-accent);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.os-search-clear[hidden] {
+  display: none !important;
+}
+
+/* Horizontally Scrollable Pixel Filter Pill Rows (Category & Area) */
+.os-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 3px;
+  background: var(--scr-bg-deep);
+  border: 1px solid var(--scr-border-dim);
+  border-radius: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  flex-shrink: 0;
+}
+
+.os-filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+.os-filter-pill {
+  border: 1px solid var(--scr-border-dim);
+  background: transparent;
+  color: var(--scr-text-dim);
+  font-family: var(--font-mono);
+  font-size: 6.8px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 2px 5px;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+
+.os-filter-pill.is-active {
+  background: var(--scr-accent);
+  border-color: var(--scr-accent);
   color: var(--scr-bg-deep);
 }
 
@@ -1116,12 +1287,16 @@ body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
-  gap: 5px;
-  padding: 5px;
+  gap: 4px;
+  padding: 4px;
   background: var(--scr-panel);
   border: 2px solid var(--scr-border);
   border-radius: 4px;
   box-shadow: inset 0 0 0 1px var(--scr-bg-deep);
+}
+
+.os-atlas-body.is-focus-zone {
+  border-color: var(--scr-border);
 }
 
 .os-atlas-list {
@@ -1131,21 +1306,26 @@ body {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-rows: repeat(6, 1fr);
-  gap: 3px;
+  grid-template-rows: repeat(5, 1fr);
+  gap: 2px;
+}
+
+.os-atlas-list[hidden] {
+  display: none !important;
 }
 
 .os-atlas-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 5px;
+  gap: 4px;
+  padding: 0 4px;
   border-radius: 2px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
   color: var(--scr-text);
   min-width: 0;
+  cursor: pointer;
 }
 
 .os-atlas-row.os-random-row {
@@ -1158,8 +1338,8 @@ body {
 }
 
 .os-cat-mini {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -1178,9 +1358,52 @@ body {
   text-overflow: ellipsis;
 }
 
-.os-atlas-flag {
-  font-size: 9px;
+.os-atlas-sub {
+  font-size: 7px;
+  opacity: 0.78;
   flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.os-atlas-flag {
+  font-size: 8.5px;
+  flex-shrink: 0;
+}
+
+/* Zero-Match Empty State with Quick Pixel RESET Button */
+.os-atlas-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px;
+  text-align: center;
+}
+
+.os-atlas-empty[hidden] {
+  display: none !important;
+}
+
+.os-empty-msg {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--scr-text-dim);
+  letter-spacing: 0.04em;
+}
+
+.os-reset-btn {
+  border: 1.5px solid var(--scr-accent);
+  background: var(--scr-accent);
+  color: var(--scr-bg-deep);
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 2px;
+  cursor: pointer;
+  letter-spacing: 0.04em;
 }
 
 /* 1-Bit Pixel Scrollbar on Right Edge of LCD List */
@@ -1191,6 +1414,10 @@ body {
   background: var(--scr-bg-deep);
   border-radius: 1px;
   flex-shrink: 0;
+}
+
+.os-scrollbar[hidden] {
+  display: none !important;
 }
 
 .os-scrollbar-thumb {

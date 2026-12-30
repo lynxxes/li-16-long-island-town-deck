@@ -137,8 +137,9 @@
                 <div class="rpg-title-row">
                   <h2 class="rpg-town-name" id="rpg-town-name">Babylon Village</h2>
                   <div class="rpg-meta-badges">
+                    <span class="rpg-spot-tag" id="rpg-spot-tag" hidden>LOCAL SPOT</span>
                     <span class="rpg-era-tag" id="rpg-era-tag">EST. 1689</span>
-                    <span class="rpg-index-tag" id="rpg-index-tag">001/298</span>
+                    <span class="rpg-index-tag" id="rpg-index-tag">001/299</span>
                   </div>
                 </div>
                 <p class="rpg-flavor" id="rpg-flavor"></p>
@@ -166,12 +167,12 @@
             <div class="lcd-view lcd-menu-view" id="view-main-menu" hidden>
               <div class="os-header-bar">
                 <span class="os-header-title">LI-16 SYSTEM MENU</span>
-                <span class="os-header-meta" id="main-menu-explored">1/298</span>
+                <span class="os-header-meta" id="main-menu-explored">1/299</span>
               </div>
               <div class="os-command-box">
                 <ul class="os-menu-list" id="main-menu-list"></ul>
               </div>
-              <div class="os-desc-box" id="main-menu-desc">Browse 298 Long Island towns &amp; landmarks.</div>
+              <div class="os-desc-box" id="main-menu-desc">Browse 299 Long Island towns, landmarks &amp; businesses.</div>
               <div class="lcd-footer-hint">
                 <span>▲ ▼ MOVE</span>
                 <span>A SELECT</span>
@@ -179,28 +180,61 @@
               </div>
             </div>
 
-            <!-- VIEW 3: LI_ATLAS (Fast-Jump 6-Row Pixel Directory + Pixel Scrollbar) -->
+            <!-- VIEW 3: MENU / LI_ATLAS (LCD-Only Pixel Search + Category & Area Filters) -->
             <div class="lcd-view lcd-atlas-view" id="view-li-atlas" hidden>
               <div class="os-header-bar">
-                <span class="os-header-title">LI ATLAS</span>
-                <span class="os-header-meta" id="atlas-header-count">298 INDEXED</span>
+                <span class="os-header-title">LI-16 MENU</span>
+                <span class="os-header-meta" id="atlas-header-count">299 FOUND</span>
               </div>
 
-              <!-- Top Filter Tab Bar switched via LEFT / RIGHT -->
-              <div class="os-tabs-bar" id="atlas-tabs-bar"></div>
+              <!-- Quick System Submenu Strip (ATLAS | WORKSHOP | FOLEY | STUDIO) -->
+              <div class="os-mode-strip" id="atlas-mode-strip" role="tablist" aria-label="System Menu Modes"></div>
 
-              <!-- 6-Row Scrollable Pixel List + Right-Edge 1-Bit Scrollbar -->
-              <div class="os-atlas-body">
+              <!-- Retro Pixel Search Input (Strictly Inside LCD) -->
+              <div class="os-search-wrap">
+                <span class="os-search-glyph" aria-hidden="true">▸</span>
+                <input
+                  type="search"
+                  id="atlas-search-input"
+                  class="os-search-input"
+                  placeholder="SEARCH ATLAS..."
+                  aria-label="Search Atlas by name, township, or description"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                />
+                <button
+                  type="button"
+                  id="atlas-search-clear"
+                  class="os-search-clear"
+                  aria-label="Clear search"
+                  hidden
+                >×</button>
+              </div>
+
+              <!-- Category Filter Row: ALL | TOWNS | LANDMARKS | BUSINESSES -->
+              <div class="os-filter-row" id="atlas-cat-row" role="group" aria-label="Category Filter"></div>
+
+              <!-- Area Filter Row: ALL | NASSAU | SUFFOLK WEST | SUFFOLK EAST | SOUTH SHORE | NORTH SHORE | EAST END -->
+              <div class="os-filter-row" id="atlas-area-row" role="group" aria-label="Area Filter"></div>
+
+              <!-- Scrollable Pixel Station List + Right-Edge 1-Bit Scrollbar (or Zero-Match RESET) -->
+              <div class="os-atlas-body" id="atlas-body">
                 <ul class="os-atlas-list" id="atlas-pixel-list"></ul>
-                <div class="os-scrollbar" aria-hidden="true">
+                <div class="os-atlas-empty" id="atlas-empty-state" hidden>
+                  <div class="os-empty-msg">0 STATIONS MATCH</div>
+                  <button type="button" class="os-reset-btn" id="atlas-reset-btn">↺ RESET FILTERS</button>
+                </div>
+                <div class="os-scrollbar" id="atlas-scrollbar" aria-hidden="true">
                   <div class="os-scrollbar-thumb" id="atlas-scroll-thumb"></div>
                 </div>
               </div>
 
               <div class="lcd-footer-hint">
-                <span>◀ ▶ TAB</span>
-                <span>▲ ▼ SCROLL</span>
-                <span>A TUNE</span>
+                <span>▲▼ MOVE</span>
+                <span>◀▶ FILTER</span>
+                <span>A / TAP TUNE</span>
               </div>
             </div>
 

@@ -8,7 +8,7 @@
  * PLAY/PAUSE, and RE-ROLL hardware controls.
  */
 
-import { BIOMES, STATIONS, STATION_BY_ID } from './data/atlas.js';
+import { AREAS, BIOMES, CATEGORIES, STATIONS, STATION_BY_ID } from './data/atlas.js';
 import { UNIFIED_THEMES, buildChassisVars, buildScreenVars } from './data/themes.js';
 import { TownDeckEngine } from './engine/audioEngine.js';
 import { formatSeedCode } from './audio/prng.js';
@@ -74,6 +74,16 @@ const CATEGORY_ICONS = {
     <rect x="7" y="4" width="1" height="1" fill="var(--scr-accent)"/>
     <rect x="4" y="4" width="1" height="1" fill="var(--scr-accent)"/>
   </svg>`,
+  business: `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
+    <rect x="0" y="1" width="9" height="2" fill="currentColor"/>
+    <rect x="1" y="2" width="1" height="1" fill="var(--scr-accent)"/>
+    <rect x="4" y="2" width="1" height="1" fill="var(--scr-accent)"/>
+    <rect x="7" y="2" width="1" height="1" fill="var(--scr-accent)"/>
+    <rect x="1" y="3" width="7" height="6" fill="currentColor"/>
+    <rect x="2" y="4" width="3" height="3" fill="var(--scr-bg)"/>
+    <rect x="3" y="5" width="1" height="1" fill="var(--scr-accent)"/>
+    <rect x="6" y="5" width="1" height="4" fill="var(--scr-bg)"/>
+  </svg>`,
   random: `<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
     <rect x="4" y="0" width="1" height="2" fill="currentColor"/>
     <rect x="3" y="2" width="3" height="1" fill="currentColor"/>
@@ -85,6 +95,14 @@ const CATEGORY_ICONS = {
   </svg>`,
 };
 
+function getStationIcon(station) {
+  const cat = String(station?.category || 'town').toLowerCase();
+  if (cat === 'businesses' || cat === 'business' || station?.menuCategory === 'businesses') {
+    return CATEGORY_ICONS.business;
+  }
+  return CATEGORY_ICONS[cat] || CATEGORY_ICONS.town;
+}
+
 // =========================================================================
 // LCD OS DEFINITIONS
 // =========================================================================
@@ -92,7 +110,7 @@ const MAIN_MENU_ITEMS = [
   {
     id: 'LI_ATLAS',
     label: 'LI ATLAS',
-    desc: `Browse all ${STATIONS.length} Long Island towns, beaches & landmarks.`,
+    desc: `Browse all ${STATIONS.length} Long Island towns, landmarks & businesses.`,
   },
   {
     id: 'WORKSHOP',
@@ -111,16 +129,14 @@ const MAIN_MENU_ITEMS = [
   },
 ];
 
-const ATLAS_TABS = [
-  { id: 'ALL', label: 'ALL', filter: () => true },
-  { id: 'NASSAU', label: 'NASSAU', filter: (s) => s.countyUpper === 'NASSAU' },
-  { id: 'SUFFOLK', label: 'SUFFOLK', filter: (s) => s.countyUpper === 'SUFFOLK' },
-  { id: 'BEACHES', label: 'BEACHES', filter: (s) => s.category === 'beach' },
-  { id: 'FARMS', label: 'FARMS', filter: (s) => s.category === 'farm' },
-  { id: 'LANDMARKS', label: 'LANDMARKS', filter: (s) => s.category === 'landmark' },
+const MENU_MODE_TABS = [
+  { id: 'LI_ATLAS', label: 'ATLAS' },
+  { id: 'WORKSHOP', label: 'WORKSHOP' },
+  { id: 'SOUND_FOLEY', label: 'FOLEY' },
+  { id: 'STUDIO_TOOLS', label: 'STUDIO' },
 ];
 
-const ATLAS_VISIBLE_ROWS = 6;
+const ATLAS_VISIBLE_ROWS = 5;
 
 // =========================================================================
 // SAFE LOCALSTORAGE HELPERS
@@ -155,12 +171,11 @@ const state = {
 
   // Station & Audio State
   stationIndex: 0,
-  activeFilterTabIdx: 0,
   sessionSeeds: new Map(),
   lockedSeeds: readJson(LS_LOCKED_SEEDS, {}),
   visitedIds: new Set(readJson(LS_VISITED, [])),
 
-  // 25 Unified Theme System (-1 override means SYNCED to unified preset)
+  // 40 Unified Theme System (-1 override means SYNCED to unified preset)
   themeIdx: 0,
   chassisOverrideIdx: -1,
   screenOverrideIdx: -1,
@@ -171,10 +186,14 @@ const state = {
   recView: false,
   isExporting: false,
 
-  // Menu Cursors & Scroll Offsets
+  // Menu Cursors, Search & Filter State
   mainMenuCursor: 0,
-  atlasTabIdx: 0,
-  atlasCursor: 0, // 0 = ★ RANDOM UNEXPLORED, 1..N = filtered stations
+  atlasCategoryIdx: 0, // 0=ALL, 1=TOWNS, 2=LANDMARKS, 3=BUSINESSES
+  atlasAreaIdx: 0,     // 0=ALL, 1=NASSAU, 2=SUFFOLK WEST, 3=SUFFOLK EAST, 4=SOUTH SHORE, 5=NORTH SHORE, 6=EAST END
+  atlasSearch: '',
+  atlasFocus: 'LIST',  // 'NAV' | 'CAT' | 'AREA' | 'LIST'
+  atlasModeCursor: 0,  // 0=ATLAS, 1=WORKSHOP, 2=FOLEY, 3=STUDIO
+  atlasCursor: 0,
   atlasScrollTop: 0,
   workshopCursor: 0, // 0 = THEME, 1 = CHASSIS OVERRIDE, 2 = SCREEN OVERRIDE, 3 = RESET TO PRESET
   soundCursor: 0, // 0 = FOLEY ON/OFF, 1 = FOLEY VOL, 2 = LOCK SEED, 3 = PIXEL GRID
@@ -242,6 +261,7 @@ const els = {
   spriteCanvas: document.getElementById('sprite-canvas'),
   vizCanvas: document.getElementById('viz-canvas'),
   rpgTownName: document.getElementById('rpg-town-name'),
+  rpgSpotTag: document.getElementById('rpg-spot-tag'),
   rpgEraTag: document.getElementById('rpg-era-tag'),
   rpgIndexTag: document.getElementById('rpg-index-tag'),
   rpgFlavor: document.getElementById('rpg-flavor'),
@@ -256,10 +276,18 @@ const els = {
   mainMenuDesc: document.getElementById('main-menu-desc'),
   mainMenuExplored: document.getElementById('main-menu-explored'),
 
-  // LI_ATLAS Elements
+  // MENU / LI_ATLAS Elements (Search + Category & Area Filters)
   atlasHeaderCount: document.getElementById('atlas-header-count'),
-  atlasTabsBar: document.getElementById('atlas-tabs-bar'),
+  atlasModeStrip: document.getElementById('atlas-mode-strip'),
+  atlasSearchInput: document.getElementById('atlas-search-input'),
+  atlasSearchClear: document.getElementById('atlas-search-clear'),
+  atlasCatRow: document.getElementById('atlas-cat-row'),
+  atlasAreaRow: document.getElementById('atlas-area-row'),
+  atlasBody: document.getElementById('atlas-body'),
   atlasPixelList: document.getElementById('atlas-pixel-list'),
+  atlasEmptyState: document.getElementById('atlas-empty-state'),
+  atlasResetBtn: document.getElementById('atlas-reset-btn'),
+  atlasScrollbar: document.getElementById('atlas-scrollbar'),
   atlasScrollThumb: document.getElementById('atlas-scroll-thumb'),
 
   // WORKSHOP Elements
@@ -429,9 +457,20 @@ function getCurrentStation() {
   return STATIONS[state.stationIndex];
 }
 
-function getFilteredStationsForTab(tabIdx) {
-  const tab = ATLAS_TABS[tabIdx] || ATLAS_TABS[0];
-  return STATIONS.filter(tab.filter);
+function getFilteredStations() {
+  const catId = (CATEGORIES[state.atlasCategoryIdx] || CATEGORIES[0]).id;
+  const areaId = (AREAS[state.atlasAreaIdx] || AREAS[0]).id;
+  const query = state.atlasSearch.trim().toLowerCase();
+
+  return STATIONS.filter((s) => {
+    if (catId !== 'all' && s.menuCategory !== catId) return false;
+    if (areaId !== 'all' && (!s.areas || !s.areas.includes(areaId))) return false;
+    if (query) {
+      const hay = `${s.name} ${s.township || ''} ${s.town || ''} ${s.handle || ''} ${s.description || ''}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
 }
 
 function getActiveSeed(station) {
@@ -575,6 +614,10 @@ function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
   const station = getCurrentStation();
   const biome = BIOMES[station.biome] || BIOMES.south_shore_bay;
   const seed = getActiveSeed(station);
+  const isBusiness =
+    station.menuCategory === 'businesses' ||
+    String(station.category || '').toLowerCase() === 'businesses' ||
+    String(station.category || '').toLowerCase() === 'business';
 
   markVisited(station.id);
   try {
@@ -584,10 +627,12 @@ function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
   }
 
   // Update LCD Status Bar
-  els.catIcon.innerHTML = CATEGORY_ICONS[station.category] || CATEGORY_ICONS.town;
+  els.catIcon.innerHTML = getStationIcon(station);
   els.statusCounty.textContent = station.countyUpper;
-  els.statusBiome.textContent = biome.shortName;
-  els.statusTownship.textContent = `${station.township} • ${station.category.toUpperCase()}`;
+  els.statusBiome.textContent = isBusiness ? 'LOCAL SPOT' : biome.shortName;
+  els.statusTownship.textContent = isBusiness
+    ? `${station.town || station.township} • LOCAL SPOT`
+    : `${station.township} • ${String(station.category || 'town').toUpperCase()}`;
 
   // Audio playback or metadata preview
   const shouldPlay = forcePlay || (autoPlayIfPlaying && engine.isPlaying);
@@ -605,10 +650,19 @@ function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
   // Update 1-Bit Landmark Sprite Viewport
   spriteRenderer.setStation(station, activeBpm);
 
-  // Update RPG Dialogue Box + Historical Founding Year Badge (EST. YYYY)
+  // Update RPG Dialogue Box + LOCAL SPOT / @handle + Historical Founding Year Badge (EST. YYYY)
   els.rpgTownName.textContent = station.name;
+  if (els.rpgSpotTag) {
+    if (isBusiness) {
+      els.rpgSpotTag.textContent = station.handle || 'LOCAL SPOT';
+      els.rpgSpotTag.hidden = false;
+    } else {
+      els.rpgSpotTag.hidden = true;
+    }
+  }
   els.rpgEraTag.textContent = `EST. ${station.foundedYear || 1850}`;
   els.rpgIndexTag.textContent = `${String(state.stationIndex + 1).padStart(3, '0')}/${STATIONS.length}`;
+  els.rpgIndexTag.hidden = isBusiness;
   startTypewriter(station.description);
 
   updateSeedBadge(station, seed);
@@ -616,12 +670,12 @@ function selectStation(index, autoPlayIfPlaying = true, forcePlay = false) {
 }
 
 function tuneRelativeInFilter(delta, forcePlay = false) {
-  const list = getFilteredStationsForTab(state.activeFilterTabIdx);
-  if (!list.length) return;
+  const list = getFilteredStations();
+  const pool = list.length ? list : STATIONS;
   const curr = getCurrentStation();
-  const pos = list.findIndex((s) => s.id === curr.id);
-  const nextPos = pos === -1 ? 0 : (pos + delta + list.length) % list.length;
-  selectStation(list[nextPos].index, true, forcePlay);
+  const pos = pool.findIndex((s) => s.id === curr.id);
+  const nextPos = pos === -1 ? 0 : (pos + delta + pool.length) % pool.length;
+  selectStation(pool[nextPos].index, true, forcePlay);
 }
 
 function adjustFoleyVolume(deltaPct) {
@@ -861,20 +915,133 @@ function renderMainMenu() {
   els.mainMenuDesc.textContent = MAIN_MENU_ITEMS[state.mainMenuCursor].desc;
 }
 
+function isAtlasUnfiltered() {
+  return state.atlasCategoryIdx === 0 && state.atlasAreaIdx === 0 && state.atlasSearch.trim() === '';
+}
+
 function getAtlasRows() {
-  const stations = getFilteredStationsForTab(state.atlasTabIdx);
-  return [{ isRandom: true, name: '★ RANDOM UNEXPLORED', category: 'random' }, ...stations];
+  const stations = getFilteredStations();
+  if (stations.length === 0) return [];
+  if (isAtlasUnfiltered()) {
+    return [{ isRandom: true, name: '★ RANDOM UNEXPLORED', category: 'random' }, ...stations];
+  }
+  return stations;
+}
+
+function resetAtlasFilters() {
+  state.atlasSearch = '';
+  state.atlasCategoryIdx = 0;
+  state.atlasAreaIdx = 0;
+  state.atlasCursor = 0;
+  state.atlasScrollTop = 0;
+  state.atlasFocus = 'LIST';
+  if (els.atlasSearchInput) els.atlasSearchInput.value = '';
+  renderAtlasView();
+}
+
+function openMenuAtlasView() {
+  state.atlasFocus = 'LIST';
+  state.atlasModeCursor = 0;
+  const rows = getAtlasRows();
+  const currId = getCurrentStation().id;
+  const foundIdx = rows.findIndex((r) => !r.isRandom && r.id === currId);
+  state.atlasCursor = foundIdx >= 0 ? foundIdx : 0;
+  state.atlasScrollTop = Math.max(0, state.atlasCursor - 1);
+  setView('LI_ATLAS');
+}
+
+function activateAtlasRow(chosen) {
+  if (!chosen) {
+    resetAtlasFilters();
+    return;
+  }
+  if (els.atlasSearchInput && document.activeElement === els.atlasSearchInput) {
+    els.atlasSearchInput.blur();
+  }
+  if (chosen.isRandom) {
+    engine.click('a', 'roll');
+    let pool = getFilteredStations().filter((s) => !state.visitedIds.has(s.id));
+    if (pool.length === 0) {
+      pool = STATIONS.filter((s) => !state.visitedIds.has(s.id));
+    }
+    if (pool.length === 0) {
+      state.visitedIds.clear();
+      writeJson(LS_VISITED, []);
+      pool = STATIONS;
+    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    setView('NOW_PLAYING');
+    selectStation(pick.index, true, true);
+    showLcdToast(`★ DISCOVERED: ${pick.name.toUpperCase()}`);
+    return;
+  }
+  engine.click('a', 'confirm');
+  setView('NOW_PLAYING');
+  selectStation(chosen.index, true, true);
 }
 
 function renderAtlasView() {
-  const tab = ATLAS_TABS[state.atlasTabIdx];
+  const matches = getFilteredStations();
   const rows = getAtlasRows();
   const totalCount = rows.length;
-  const stationCount = totalCount - 1;
 
-  els.atlasHeaderCount.textContent = `${stationCount} ${tab.id === 'ALL' ? 'INDEXED' : tab.label}`;
+  // Live Match Counter (e.g. "14 FOUND")
+  els.atlasHeaderCount.textContent = `${matches.length} FOUND`;
 
-  // Clamp cursor & sliding 6-row window
+  // Sync search clear button & input value without clobbering active typing cursor
+  if (els.atlasSearchInput && els.atlasSearchInput.value !== state.atlasSearch) {
+    els.atlasSearchInput.value = state.atlasSearch;
+  }
+  if (els.atlasSearchClear) {
+    els.atlasSearchClear.hidden = state.atlasSearch.length === 0;
+  }
+
+  // Highlight active D-pad focus zone
+  els.atlasModeStrip.classList.toggle('is-focus-zone', state.atlasFocus === 'NAV');
+  els.atlasCatRow.classList.toggle('is-focus-zone', state.atlasFocus === 'CAT');
+  els.atlasAreaRow.classList.toggle('is-focus-zone', state.atlasFocus === 'AREA');
+  els.atlasBody.classList.toggle('is-focus-zone', state.atlasFocus === 'LIST');
+
+  // Render Quick System Submenu Strip (ATLAS | WORKSHOP | FOLEY | STUDIO)
+  els.atlasModeStrip.innerHTML = MENU_MODE_TABS.map((m, i) => {
+    const isActive = m.id === 'LI_ATLAS';
+    const isCursor = state.atlasFocus === 'NAV' && i === state.atlasModeCursor;
+    return `<button type="button" class="os-mode-btn${isActive ? ' is-active' : ''}${isCursor ? ' is-cursor' : ''}" data-mode-view="${m.id}" role="tab" aria-selected="${isActive}">${m.label}</button>`;
+  }).join('');
+
+  // Render Category Row: ALL | TOWNS | LANDMARKS | BUSINESSES
+  els.atlasCatRow.innerHTML = CATEGORIES.map((c, i) => {
+    const active = i === state.atlasCategoryIdx;
+    return `<button type="button" class="os-filter-pill${active ? ' is-active' : ''}" data-cat-idx="${i}" aria-pressed="${active}">${c.label}</button>`;
+  }).join('');
+
+  // Render Area Row: ALL | NASSAU | SUFFOLK WEST | SUFFOLK EAST | SOUTH SHORE | NORTH SHORE | EAST END
+  els.atlasAreaRow.innerHTML = AREAS.map((a, i) => {
+    const active = i === state.atlasAreaIdx;
+    return `<button type="button" class="os-filter-pill${active ? ' is-active' : ''}" data-area-idx="${i}" aria-pressed="${active}">${a.label}</button>`;
+  }).join('');
+
+  // Auto-scroll active Area pill into view horizontally when cycling via D-pad
+  const activeAreaEl = els.atlasAreaRow.querySelector('.os-filter-pill.is-active');
+  if (activeAreaEl && typeof activeAreaEl.scrollIntoView === 'function') {
+    activeAreaEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // Handle Zero Matches with Quick RESET Button
+  if (totalCount === 0) {
+    els.atlasPixelList.hidden = true;
+    els.atlasScrollbar.hidden = true;
+    els.atlasEmptyState.hidden = false;
+    state.atlasCursor = 0;
+    state.atlasScrollTop = 0;
+    return;
+  }
+
+  els.atlasEmptyState.hidden = true;
+  els.atlasPixelList.hidden = false;
+  els.atlasScrollbar.hidden = false;
+
+  // Clamp cursor & sliding 5-row window
   state.atlasCursor = Math.max(0, Math.min(totalCount - 1, state.atlasCursor));
   if (state.atlasCursor < state.atlasScrollTop) {
     state.atlasScrollTop = state.atlasCursor;
@@ -884,23 +1051,16 @@ function renderAtlasView() {
   const maxScroll = Math.max(0, totalCount - ATLAS_VISIBLE_ROWS);
   state.atlasScrollTop = Math.max(0, Math.min(maxScroll, state.atlasScrollTop));
 
-  // Render Top Filter Tabs
-  els.atlasTabsBar.innerHTML = ATLAS_TABS.map((t, i) => {
-    const active = i === state.atlasTabIdx;
-    return `<span class="os-tab${active ? ' is-active' : ''}">${t.label}</span>`;
-  }).join('');
-
-  // Render 6-row visible slice
   const activeStationId = getCurrentStation().id;
   const slice = rows.slice(state.atlasScrollTop, state.atlasScrollTop + ATLAS_VISIBLE_ROWS);
 
   els.atlasPixelList.innerHTML = slice
     .map((item, localIdx) => {
       const globalIdx = state.atlasScrollTop + localIdx;
-      const isSelected = globalIdx === state.atlasCursor;
+      const isSelected = state.atlasFocus === 'LIST' && globalIdx === state.atlasCursor;
 
       if (item.isRandom) {
-        return `<li class="os-atlas-row os-random-row${isSelected ? ' is-selected' : ''}">
+        return `<li class="os-atlas-row os-random-row${isSelected ? ' is-selected' : ''}" data-row-idx="${globalIdx}">
           <span class="os-cursor">${isSelected ? '▶' : ' '}</span>
           <span class="os-cat-mini">${CATEGORY_ICONS.random}</span>
           <span class="os-atlas-name">RANDOM UNEXPLORED</span>
@@ -912,11 +1072,13 @@ function renderAtlasView() {
       const isLocked = typeof state.lockedSeeds[item.id] === 'number';
       const isVisited = state.visitedIds.has(item.id);
       const flag = isCurrent ? '♪' : isLocked ? '★' : isVisited ? '•' : '';
+      const subTag = item.handle ? `<span class="os-atlas-sub">${item.handle}</span>` : '';
 
-      return `<li class="os-atlas-row${isSelected ? ' is-selected' : ''}${isCurrent ? ' is-playing-row' : ''}">
+      return `<li class="os-atlas-row${isSelected ? ' is-selected' : ''}${isCurrent ? ' is-playing-row' : ''}" data-row-idx="${globalIdx}">
         <span class="os-cursor">${isSelected ? '▶' : ' '}</span>
-        <span class="os-cat-mini">${CATEGORY_ICONS[item.category] || CATEGORY_ICONS.town}</span>
+        <span class="os-cat-mini">${getStationIcon(item)}</span>
         <span class="os-atlas-name">${item.name}</span>
+        ${subTag}
         <span class="os-atlas-flag">${flag}</span>
       </li>`;
     })
@@ -1277,8 +1439,22 @@ function handleUp() {
   }
   if (state.view === 'LI_ATLAS') {
     engine.click('dpad', 'move');
-    const total = getAtlasRows().length;
-    state.atlasCursor = (state.atlasCursor - 1 + total) % total;
+    if (state.atlasFocus === 'LIST') {
+      const total = getAtlasRows().length;
+      if (total === 0 || state.atlasCursor === 0) {
+        state.atlasFocus = 'AREA';
+      } else {
+        state.atlasCursor = Math.max(0, state.atlasCursor - 1);
+      }
+    } else if (state.atlasFocus === 'AREA') {
+      state.atlasFocus = 'CAT';
+    } else if (state.atlasFocus === 'CAT') {
+      state.atlasFocus = 'NAV';
+    } else if (state.atlasFocus === 'NAV') {
+      const total = getAtlasRows().length;
+      state.atlasFocus = 'LIST';
+      if (total > 0) state.atlasCursor = total - 1;
+    }
     renderAtlasView();
     return;
   }
@@ -1320,8 +1496,20 @@ function handleDown() {
   }
   if (state.view === 'LI_ATLAS') {
     engine.click('dpad', 'move');
-    const total = getAtlasRows().length;
-    state.atlasCursor = (state.atlasCursor + 1) % total;
+    if (state.atlasFocus === 'NAV') {
+      state.atlasFocus = 'CAT';
+    } else if (state.atlasFocus === 'CAT') {
+      state.atlasFocus = 'AREA';
+    } else if (state.atlasFocus === 'AREA') {
+      state.atlasFocus = 'LIST';
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+    } else {
+      const total = getAtlasRows().length;
+      if (total > 0) {
+        state.atlasCursor = (state.atlasCursor + 1) % total;
+      }
+    }
     renderAtlasView();
     return;
   }
@@ -1356,9 +1544,18 @@ function handleLeft() {
   }
   if (state.view === 'LI_ATLAS') {
     engine.click('dpad', 'move');
-    state.atlasTabIdx = (state.atlasTabIdx - 1 + ATLAS_TABS.length) % ATLAS_TABS.length;
-    state.atlasCursor = 0;
-    state.atlasScrollTop = 0;
+    if (state.atlasFocus === 'NAV') {
+      state.atlasModeCursor = (state.atlasModeCursor - 1 + MENU_MODE_TABS.length) % MENU_MODE_TABS.length;
+    } else if (state.atlasFocus === 'AREA') {
+      state.atlasAreaIdx = (state.atlasAreaIdx - 1 + AREAS.length) % AREAS.length;
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+    } else {
+      // CAT or LIST -> cycle Category pills cleanly
+      state.atlasCategoryIdx = (state.atlasCategoryIdx - 1 + CATEGORIES.length) % CATEGORIES.length;
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+    }
     renderAtlasView();
     return;
   }
@@ -1406,9 +1603,17 @@ function handleRight() {
   }
   if (state.view === 'LI_ATLAS') {
     engine.click('dpad', 'move');
-    state.atlasTabIdx = (state.atlasTabIdx + 1) % ATLAS_TABS.length;
-    state.atlasCursor = 0;
-    state.atlasScrollTop = 0;
+    if (state.atlasFocus === 'NAV') {
+      state.atlasModeCursor = (state.atlasModeCursor + 1) % MENU_MODE_TABS.length;
+    } else if (state.atlasFocus === 'AREA') {
+      state.atlasAreaIdx = (state.atlasAreaIdx + 1) % AREAS.length;
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+    } else {
+      state.atlasCategoryIdx = (state.atlasCategoryIdx + 1) % CATEGORIES.length;
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+    }
     renderAtlasView();
     return;
   }
@@ -1452,7 +1657,7 @@ function handleConfirmA() {
   if (state.view === 'NOW_PLAYING') {
     engine.click('a', 'confirm');
     if (!finishTypewriterImmediately()) {
-      setView('MAIN_MENU');
+      openMenuAtlasView();
     }
     return;
   }
@@ -1461,43 +1666,49 @@ function handleConfirmA() {
     engine.click('a', 'confirm');
     const target = MAIN_MENU_ITEMS[state.mainMenuCursor].id;
     if (target === 'LI_ATLAS') {
-      state.atlasTabIdx = state.activeFilterTabIdx;
-      const rows = getAtlasRows();
-      const currId = getCurrentStation().id;
-      const foundIdx = rows.findIndex((r) => !r.isRandom && r.id === currId);
-      state.atlasCursor = foundIdx >= 0 ? foundIdx : 0;
-      state.atlasScrollTop = Math.max(0, state.atlasCursor - 2);
+      openMenuAtlasView();
+    } else {
+      setView(target);
     }
-    setView(target);
     return;
   }
 
   if (state.view === 'LI_ATLAS') {
-    const rows = getAtlasRows();
-    const chosen = rows[state.atlasCursor];
-    state.activeFilterTabIdx = state.atlasTabIdx;
-
-    if (!chosen || chosen.isRandom) {
-      engine.click('a', 'roll');
-      let pool = getFilteredStationsForTab(state.atlasTabIdx).filter((s) => !state.visitedIds.has(s.id));
-      if (pool.length === 0) {
-        pool = STATIONS.filter((s) => !state.visitedIds.has(s.id));
+    if (state.atlasFocus === 'NAV') {
+      const target = MENU_MODE_TABS[state.atlasModeCursor]?.id || 'LI_ATLAS';
+      engine.click('a', 'confirm');
+      if (target === 'LI_ATLAS') {
+        state.atlasFocus = 'LIST';
+        renderAtlasView();
+      } else {
+        setView(target);
       }
-      if (pool.length === 0) {
-        state.visitedIds.clear();
-        writeJson(LS_VISITED, []);
-        pool = STATIONS;
-      }
-      const pick = pool[Math.floor(Math.random() * pool.length)];
-      setView('NOW_PLAYING');
-      selectStation(pick.index, true, true);
-      showLcdToast(`★ DISCOVERED: ${pick.name.toUpperCase()}`);
+      return;
+    }
+    if (state.atlasFocus === 'CAT') {
+      engine.click('a', 'toggle');
+      state.atlasCategoryIdx = (state.atlasCategoryIdx + 1) % CATEGORIES.length;
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+      renderAtlasView();
+      return;
+    }
+    if (state.atlasFocus === 'AREA') {
+      engine.click('a', 'toggle');
+      state.atlasAreaIdx = (state.atlasAreaIdx + 1) % AREAS.length;
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+      renderAtlasView();
       return;
     }
 
-    engine.click('a', 'confirm');
-    setView('NOW_PLAYING');
-    selectStation(chosen.index, true, true);
+    const rows = getAtlasRows();
+    if (rows.length === 0) {
+      engine.click('a', 'confirm');
+      resetAtlasFilters();
+      return;
+    }
+    activateAtlasRow(rows[state.atlasCursor]);
     return;
   }
 
@@ -1556,11 +1767,14 @@ function handleBackB() {
     }
     return;
   }
+  if (els.atlasSearchInput && document.activeElement === els.atlasSearchInput) {
+    els.atlasSearchInput.blur();
+  }
   engine.click('b', 'back');
-  if (state.view === 'MAIN_MENU') {
+  if (state.view === 'LI_ATLAS' || state.view === 'MAIN_MENU') {
     setView('NOW_PLAYING');
   } else {
-    setView('MAIN_MENU');
+    openMenuAtlasView();
   }
 }
 
@@ -1569,9 +1783,12 @@ function handleMenuToggle() {
     engine.click('menu');
     return;
   }
+  if (els.atlasSearchInput && document.activeElement === els.atlasSearchInput) {
+    els.atlasSearchInput.blur();
+  }
   if (state.view === 'NOW_PLAYING') {
     engine.click('menu', 'menu');
-    setView('MAIN_MENU');
+    openMenuAtlasView();
   } else {
     engine.click('menu', 'back');
     setView('NOW_PLAYING');
@@ -1737,7 +1954,153 @@ const KEY_MAP = {
   KeyR: { el: els.btnReroll, fn: handleReroll },
 };
 
+// =========================================================================
+// LCD-ONLY MENU OVERLAY TAP & SEARCH INPUT BINDINGS
+// =========================================================================
+function bindAtlasOverlayControls() {
+  if (els.atlasSearchInput) {
+    els.atlasSearchInput.addEventListener('input', (e) => {
+      state.atlasSearch = e.target.value || '';
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+      state.atlasFocus = 'LIST';
+      renderAtlasView();
+    });
+
+    els.atlasSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        els.atlasSearchInput.blur();
+        state.atlasFocus = 'LIST';
+        renderAtlasView();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const rows = getAtlasRows();
+        if (rows.length > 0) {
+          activateAtlasRow(rows[state.atlasCursor] || rows[0]);
+        } else {
+          engine.click('a', 'confirm');
+          resetAtlasFilters();
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (state.atlasSearch) {
+          state.atlasSearch = '';
+          els.atlasSearchInput.value = '';
+          state.atlasCursor = 0;
+          state.atlasScrollTop = 0;
+          renderAtlasView();
+        } else {
+          els.atlasSearchInput.blur();
+          handleBackB();
+        }
+      }
+    });
+  }
+
+  if (els.atlasSearchClear) {
+    els.atlasSearchClear.addEventListener('click', () => {
+      engine.click('b', 'back');
+      state.atlasSearch = '';
+      if (els.atlasSearchInput) {
+        els.atlasSearchInput.value = '';
+        els.atlasSearchInput.focus();
+      }
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+      renderAtlasView();
+    });
+  }
+
+  if (els.atlasResetBtn) {
+    els.atlasResetBtn.addEventListener('click', () => {
+      engine.click('a', 'confirm');
+      resetAtlasFilters();
+    });
+  }
+
+  if (els.atlasModeStrip) {
+    els.atlasModeStrip.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mode-view]');
+      if (!btn || state.powerState !== 'ON') return;
+      const target = btn.dataset.modeView;
+      engine.click('a', 'confirm');
+      if (els.atlasSearchInput && document.activeElement === els.atlasSearchInput) {
+        els.atlasSearchInput.blur();
+      }
+      if (target === 'LI_ATLAS') {
+        state.atlasFocus = 'LIST';
+        renderAtlasView();
+      } else {
+        setView(target);
+      }
+    });
+  }
+
+  if (els.atlasCatRow) {
+    els.atlasCatRow.addEventListener('click', (e) => {
+      const pill = e.target.closest('[data-cat-idx]');
+      if (!pill || state.powerState !== 'ON') return;
+      const idx = Number(pill.dataset.catIdx);
+      if (Number.isNaN(idx)) return;
+      engine.click('dpad', 'toggle');
+      state.atlasCategoryIdx = idx;
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+      state.atlasFocus = 'LIST';
+      renderAtlasView();
+    });
+  }
+
+  if (els.atlasAreaRow) {
+    els.atlasAreaRow.addEventListener('click', (e) => {
+      const pill = e.target.closest('[data-area-idx]');
+      if (!pill || state.powerState !== 'ON') return;
+      const idx = Number(pill.dataset.areaIdx);
+      if (Number.isNaN(idx)) return;
+      engine.click('dpad', 'toggle');
+      state.atlasAreaIdx = idx;
+      state.atlasCursor = 0;
+      state.atlasScrollTop = 0;
+      state.atlasFocus = 'LIST';
+      renderAtlasView();
+    });
+  }
+
+  if (els.atlasPixelList) {
+    els.atlasPixelList.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-row-idx]');
+      if (!row || state.powerState !== 'ON') return;
+      const idx = Number(row.dataset.rowIdx);
+      const rows = getAtlasRows();
+      if (Number.isNaN(idx) || !rows[idx]) return;
+      state.atlasCursor = idx;
+      activateAtlasRow(rows[idx]);
+    });
+
+    els.atlasPixelList.addEventListener(
+      'wheel',
+      (e) => {
+        if (state.view !== 'LI_ATLAS') return;
+        const rows = getAtlasRows();
+        if (rows.length <= ATLAS_VISIBLE_ROWS) return;
+        e.preventDefault();
+        const dir = e.deltaY > 0 ? 1 : -1;
+        state.atlasFocus = 'LIST';
+        state.atlasCursor = Math.max(0, Math.min(rows.length - 1, state.atlasCursor + dir));
+        renderAtlasView();
+      },
+      { passive: false }
+    );
+  }
+}
+
+bindAtlasOverlayControls();
+
 window.addEventListener('keydown', (e) => {
+  if (els.atlasSearchInput && document.activeElement === els.atlasSearchInput) {
+    return;
+  }
   const binding = KEY_MAP[e.code];
   if (!binding) return;
   e.preventDefault();
@@ -1746,6 +2109,9 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+  if (els.atlasSearchInput && document.activeElement === els.atlasSearchInput) {
+    return;
+  }
   const binding = KEY_MAP[e.code];
   if (!binding) return;
   binding.el.classList.remove('is-pressed');
